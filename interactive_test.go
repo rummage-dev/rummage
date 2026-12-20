@@ -286,6 +286,43 @@ func TestInteractiveCreateWithSpace(t *testing.T) {
 	}
 }
 
+func TestInteractiveCreateWithPaste(t *testing.T) {
+	dir := t.TempDir()
+	m := setupInteractiveModel(t, dir)
+
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m, _ = m.Update(tea.PasteMsg{Content: "pasted name.txt"})
+	if view := plainView(m); !strings.Contains(view, "New file: pasted name.txt_") {
+		t.Fatalf("expected the pasted name in the prompt:\n%s", view)
+	}
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("expected readDir after creating the pasted file name")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pasted name.txt")); err != nil {
+		t.Fatalf("file 'pasted name.txt' was not created: %v", err)
+	}
+}
+
+func TestInteractivePasteDoesNotConfirmDelete(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "keep.txt", "x")
+	m := setupInteractiveModel(t, dir)
+
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	m, cmd := m.Update(tea.PasteMsg{Content: "y"})
+	if cmd != nil {
+		t.Error("paste at the delete prompt returned a command")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keep.txt")); err != nil {
+		t.Fatalf("paste at the delete prompt deleted the file: %v", err)
+	}
+	if view := plainView(m); !strings.Contains(view, "Delete keep.txt? (y/n)") {
+		t.Errorf("expected the delete prompt to stay open:\n%s", view)
+	}
+}
+
 func TestInteractiveCreateBackspace(t *testing.T) {
 	dir := t.TempDir()
 	m := setupInteractiveModel(t, dir)

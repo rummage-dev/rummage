@@ -245,8 +245,8 @@ func TestViewSanitizesSearchText(t *testing.T) {
 	m = send(t, m, runes("x"+oscTitle))
 	m = send(t, m, paste(oscTitle+"\u009b2J"))
 	out := m.View()
-	if !strings.Contains(ansi.Strip(out), "x?]0;pwned?") {
-		t.Fatalf("expected the search text to render, got:\n%q", out)
+	if !strings.Contains(ansi.Strip(out), "x?]0;pwned??]0;pwned??2J") {
+		t.Fatalf("expected the typed and pasted search text to render, got:\n%q", out)
 	}
 	assertNoInjection(t, "search text", out)
 }
@@ -276,8 +276,8 @@ func TestViewSanitizesNewEntryInput(t *testing.T) {
 		m = send(t, m, runes(tc.key))
 		m = send(t, m, paste("x"+oscTitle+"\u009b2J"))
 		out := m.View()
-		if !strings.Contains(ansi.Strip(out), tc.prompt) {
-			t.Fatalf("expected the %q prompt, got:\n%q", tc.prompt, out)
+		if !strings.Contains(ansi.Strip(out), tc.prompt+" x?]0;pwned??2J") {
+			t.Fatalf("expected the %q prompt with the pasted name, got:\n%q", tc.prompt, out)
 		}
 		assertNoInjection(t, tc.prompt+" input", out)
 	}

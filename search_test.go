@@ -337,3 +337,39 @@ func TestSearchAcceptsSpace(t *testing.T) {
 		t.Errorf("space while searching must not toggle a selection:\n%s", view)
 	}
 }
+
+func TestSearchAcceptsPaste(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "my notes.txt", "")
+	createFile(t, dir, "mynotes.txt", "")
+
+	m := setupSearchModel(t, dir)
+	m = typeSearch(t, m, "")
+	m, _ = m.Update(tea.PasteMsg{Content: "my n"})
+
+	view := plainView(m)
+	if !strings.Contains(view, "/my n_") {
+		t.Errorf("expected search prompt to show the pasted text:\n%s", view)
+	}
+	if !strings.Contains(view, "my notes.txt") {
+		t.Errorf("expected 'my notes.txt' to match:\n%s", view)
+	}
+	if strings.Contains(view, "mynotes.txt") {
+		t.Errorf("expected 'mynotes.txt' to be filtered out:\n%s", view)
+	}
+}
+
+func TestPasteIgnoredWhileBrowsing(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "")
+
+	m := setupSearchModel(t, dir)
+	before := plainView(m)
+	m, cmd := m.Update(tea.PasteMsg{Content: "q/s"})
+	if cmd != nil || m.Done() {
+		t.Fatalf("paste while browsing acted as keys: cmd=%v state=%v", cmd != nil, m.State())
+	}
+	if got := plainView(m); got != before {
+		t.Errorf("paste while browsing changed the view:\n%s", got)
+	}
+}

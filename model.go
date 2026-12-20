@@ -313,6 +313,14 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			cmd = nm.loadPreview()
 		}
 		return nm, cmd
+
+	case tea.PasteMsg:
+		prev := m.currentPath()
+		m.handlePaste(msg.Content)
+		if m.currentPath() != prev {
+			return m, m.loadPreview()
+		}
+		return m, nil
 	}
 
 	return m, nil
@@ -556,6 +564,18 @@ func (m Model) handleSearchKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.filterEntries()
 		}
 		return m, nil
+	}
+}
+
+// handlePaste adds bracketed-paste text to the search term or to the new file
+// or folder name, as if it had been typed. Elsewhere a paste is ignored.
+func (m *Model) handlePaste(text string) {
+	switch {
+	case m.searching:
+		m.searchTerm += text
+		m.filterEntries()
+	case m.inputMode == inputNewFile || m.inputMode == inputNewFolder:
+		m.inputText += text
 	}
 }
 

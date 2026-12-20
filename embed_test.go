@@ -320,3 +320,27 @@ func TestEmbeddedAppliesWindowSizeAfterDone(t *testing.T) {
 		t.Error("window size after done was not applied")
 	}
 }
+
+func TestEmbeddedIgnoresPasteAfterDone(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "x")
+
+	m := loadEmbedded(t, dir)
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	want := m.SelectedPath()
+	if m.State() != finder.StateSelected || want == "" {
+		t.Fatalf("setup: state %v, path %q", m.State(), want)
+	}
+	before := plainView(m)
+
+	m, cmd := m.Update(tea.PasteMsg{Content: "zzz"})
+	if cmd != nil {
+		t.Error("paste after done returned a command")
+	}
+	if got := m.SelectedPath(); got != want {
+		t.Errorf("paste after done changed SelectedPath from %q to %q", want, got)
+	}
+	if plainView(m) != before {
+		t.Error("paste after done changed the view")
+	}
+}
