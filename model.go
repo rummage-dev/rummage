@@ -105,13 +105,16 @@ func NewModel(opts Options) Model {
 	} else {
 		// Symlink expansion is OS-specific and meaningless for a custom FS.
 		opts.ExpandSymlinks = false
-		// DefaultOptions seeds StartDir with an absolute OS path, which has no
-		// meaning here; fall back to the filesystem root unless the caller gave
-		// a relative in-FS path.
-		if startDir == "" || filepath.IsAbs(startDir) {
+		if _, isAdapter := fsys.(fsAdapter); isAdapter {
+			// io/fs paths are relative, so an absolute StartDir cannot name a
+			// directory in it.
+			if startDir == "" || filepath.IsAbs(startDir) {
+				startDir = fsys.Root()
+			} else {
+				startDir = cleanFSPath(startDir)
+			}
+		} else if startDir == "" || startDir == opts.defaultStartDir {
 			startDir = fsys.Root()
-		} else {
-			startDir = cleanFSPath(startDir)
 		}
 	}
 	opts.StartDir = startDir
