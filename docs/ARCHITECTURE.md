@@ -89,7 +89,7 @@ docs/
 | `returnTo` | Remembers child dir name when navigating back (cursor memory) |
 | `statusMsg` | One-line message such as "Deleted: x" or a create/delete error; cleared by the next browsing key or successful directory read |
 | `hiddenForced` | Tracks whether ShowHidden was set at construction (disables toggle) |
-| `previewPath` / `previewText` / `previewW` / `previewH` / `previewLoading` / `previewLines` | Preview cache: the entry it belongs to, its unclipped text, the pane size it was built for, whether it is still loading, and the lines clipped to the pane |
+| `previewPath` / `previewSeq` / `previewText` / `previewW` / `previewH` / `previewLoading` / `previewLines` | Preview cache: the entry it belongs to, the number of its latest load, its unclipped text, the pane size it was built for, whether it is still loading, and the lines clipped to the pane |
 | `state` / `standalone` | Lifecycle state (browsing, selected, cancelled) and whether finishing quits the program or emits `DoneMsg` |
 | `err` | Last directory-read error, shown as a banner in place of the list |
 | `width` / `height` | Terminal size, from `tea.WindowSizeMsg` |
@@ -98,7 +98,7 @@ docs/
 
 Directory reads are performed as Bubble Tea commands (async). This prevents the UI from blocking on slow filesystems (network drives, large directories). The command reads the raw entries through the active `FileSystem`, turns them into sorted, filtered `FileEntry` values (`buildEntries`: hidden files, glob filters and extensions), and returns them in a `dirReadMsg`. `Update` swaps in the new list, restores the cursor via `returnTo`, and refreshes the preview.
 
-The preview is loaded the same way, through a command that returns a `previewMsg` tagged with the path it was built for (see [Preview Pane](#preview-pane)).
+The preview is loaded the same way, through a command that returns a `previewMsg` tagged with the path and load sequence number it was built for (see [Preview Pane](#preview-pane)).
 
 ### Mode Behavior Matrix
 
@@ -123,7 +123,7 @@ Every way out of the picker goes through `finish`, which records the lifecycle `
 
 ### Preview Pane
 
-When enabled, `layout` splits the width between the list and the pane, giving the pane about two fifths and dropping it entirely on terminals narrower than 80 columns or when either column would get too small. When the highlighted entry or the directory changes, `loadPreview` records the entry's path, shows a `Loading…` placeholder, and returns a command that builds the preview text off the event loop: the `PreviewFunc` if set, otherwise `buildPreview` (a metadata header, then a directory listing or the first 64 KiB of the file, with NUL bytes marking a binary file). `Update` keeps a `previewMsg` only if its path still matches `previewPath`, so results for entries the cursor has already left are dropped. The pane size each load was built for is recorded with it. On a resize, `resizePreview` re-clips the cached text without touching the filesystem when the pane shrinks or keeps its size, and reloads when the pane grows beyond the recorded size (so a directory listing's `… +N more` cutoff or a `PreviewFunc`'s output matches the larger pane) or when the cache does not belong to the highlighted entry (for example when the pane first appears). `renderSplit` pins both columns to the same height so the footer does not jump as previews change length.
+When enabled, `layout` splits the width between the list and the pane, giving the pane about two fifths and dropping it entirely on terminals narrower than 80 columns or when either column would get too small. When the highlighted entry or the directory changes, `loadPreview` records the entry's path, shows a `Loading…` placeholder, and returns a command that builds the preview text off the event loop: the `PreviewFunc` if set, otherwise `buildPreview` (a metadata header, then a directory listing or the first 64 KiB of the file, with NUL bytes marking a binary file). Each load also takes the next `previewSeq`, and `Update` keeps a `previewMsg` only if both its path and its sequence number match the latest load, so results for entries the cursor has already left, and older results for the same entry, are dropped. The pane size each load was built for is recorded with it. On a resize, `resizePreview` re-clips the cached text without touching the filesystem when the pane shrinks or keeps its size, and reloads when the pane grows beyond the recorded size (so a directory listing's `… +N more` cutoff or a `PreviewFunc`'s output matches the larger pane) or when the cache does not belong to the highlighted entry (for example when the pane first appears). `renderSplit` pins both columns to the same height so the footer does not jump as previews change length.
 
 ### Sanitizing Untrusted Text
 

@@ -48,9 +48,11 @@ func (m Model) layout() (listW, prevW, prevH int) {
 // previewPlaceholder fills the preview pane while its content is loading.
 const previewPlaceholder = "Loading…"
 
-// previewMsg carries the preview text built in the background for path.
+// previewMsg carries the preview text built in the background for path by
+// the load numbered seq.
 type previewMsg struct {
 	path string
+	seq  uint64
 	text string
 }
 
@@ -58,6 +60,7 @@ type previewMsg struct {
 // command that builds its preview off the event loop. It is called whenever
 // the selection or directory changes.
 func (m *Model) loadPreview() tea.Cmd {
+	m.previewSeq++
 	m.previewPath = ""
 	m.previewText = ""
 	m.previewLoading = false
@@ -81,6 +84,7 @@ func (m *Model) loadPreview() tea.Cmd {
 	m.previewLines = clipLines(previewPlaceholder, prevW, prevH)
 
 	pm := *m
+	seq := m.previewSeq
 	return func() tea.Msg {
 		var text string
 		if pm.options.PreviewFunc != nil {
@@ -92,7 +96,7 @@ func (m *Model) loadPreview() tea.Cmd {
 		} else {
 			text = sanitizeControl(pm.buildPreview(e, prevW, prevH), '\n', '\t')
 		}
-		return previewMsg{path: e.Path, text: text}
+		return previewMsg{path: e.Path, seq: seq, text: text}
 	}
 }
 

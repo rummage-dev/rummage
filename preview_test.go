@@ -375,3 +375,32 @@ func TestPreviewFuncRunsInCommand(t *testing.T) {
 		t.Errorf("expected the custom preview:\n%s", view)
 	}
 }
+
+func TestPreviewDropsOlderResultForSamePath(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "note.txt", "OLD_BODY")
+
+	m := finder.NewModel(previewOpts(dir))
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	updated, first := m.Update(m.Init()())
+	m = updated.(finder.Model)
+	older := first()
+
+	createFile(t, dir, "note.txt", "NEW_BODY")
+	updated, second := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	updated, _ = m.Update(second())
+	m = updated.(finder.Model)
+	updated, _ = m.Update(older)
+	m = updated.(finder.Model)
+
+	view := m.View()
+	if strings.Contains(view, "OLD_BODY") {
+		t.Fatalf("an older preview for the same path replaced the latest one:\n%s", view)
+	}
+	if !strings.Contains(view, "NEW_BODY") {
+		t.Errorf("expected the latest preview:\n%s", view)
+	}
+}

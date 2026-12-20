@@ -68,6 +68,7 @@ type Model struct {
 	hiddenForced bool
 
 	previewPath    string
+	previewSeq     uint64
 	previewText    string
 	previewW       int
 	previewH       int
@@ -278,7 +279,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.loadPreview()
 
 	case previewMsg:
-		if msg.path != m.previewPath {
+		if msg.path != m.previewPath || msg.seq != m.previewSeq {
 			return m, nil
 		}
 		m.previewText = msg.text
