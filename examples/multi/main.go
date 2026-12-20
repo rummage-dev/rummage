@@ -25,6 +25,6 @@ func main() {
 
 	fmt.Printf("Selected %d file(s):\n", len(paths))
 	for _, p := range paths {
-		fmt.Println("  ", p)
+		fmt.Println("  ", finder.SanitizeText(p))
 	}
 }
