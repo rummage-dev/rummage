@@ -6,8 +6,23 @@ version: "2"
 linters:
   default: standard
   enable:
+    - depguard
     - modernize
   settings:
+    depguard:
+      rules:
+        # internal/core is the picker without its terminal UI; only the root
+        # package may depend on Charm or the terminal.
+        core:
+          files:
+            - "**/internal/core/**"
+          deny:
+            - pkg: charm.land
+              desc: internal/core must not depend on Charm
+            - pkg: github.com/charmbracelet
+              desc: internal/core must not depend on Charm
+            - pkg: golang.org/x/term
+              desc: internal/core must not depend on the terminal
     staticcheck:
       checks:
         - all
