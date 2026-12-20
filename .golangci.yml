@@ -5,6 +5,8 @@ version: "2"
 # ineffassign, staticcheck, and unused.
 linters:
   default: standard
+  enable:
+    - modernize
   settings:
     staticcheck:
       checks:
