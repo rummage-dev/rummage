@@ -9,11 +9,17 @@ on:
 permissions:
   contents: read
 
+# Pushes get a unique group (run_id) so main runs are never cancelled or queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     # Stable jobs keep the plain "test (<os>)" name used by branch protection.
     name: ${{ matrix.go == 'stable' && format('test ({0})', matrix.os) || format('test ({0}, go {1})', matrix.os, matrix.go) }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     env:
       GOTOOLCHAIN: local
     strategy:
@@ -63,6 +69,7 @@ jobs:
   gofmt:
     name: gofmt
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -84,6 +91,7 @@ jobs:
   lint:
     name: golangci-lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -101,6 +109,7 @@ jobs:
   govulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -116,6 +125,7 @@ jobs:
   tidy:
     name: go mod tidy
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -132,6 +142,7 @@ jobs:
     name: goreleaser snapshot
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
