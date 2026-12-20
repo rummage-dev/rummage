@@ -1,9 +1,10 @@
-package finder
+package core
 
 import (
-	"os"
-	"path/filepath"
+	"io/fs"
+	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestMatchesAnyExtension(t *testing.T) {
@@ -56,18 +57,12 @@ func TestPassesFilters(t *testing.T) {
 }
 
 func TestBuildEntriesExtensionFilter(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"report.PDF", "memo.docx", "photo.jpg"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
-			t.Fatalf("write %s: %v", name, err)
-		}
-	}
-
-	raw, err := osFS{}.ReadDir(dir)
+	fsys := newTestFS(fstest.MapFS{"report.PDF": {}, "memo.docx": {}, "photo.jpg": {}})
+	raw, err := fsys.ReadDir(".")
 	if err != nil {
 		t.Fatalf("ReadDir error: %v", err)
 	}
-	entries := buildEntries(osFS{}, dir, raw, false, nil, []string{".pdf", ".docx"})
+	entries := BuildEntries(fsys, ".", raw, false, nil, []string{".pdf", ".docx"})
 
 	names := map[string]bool{}
 	for _, e := range entries {
@@ -81,5 +76,55 @@ func TestBuildEntriesExtensionFilter(t *testing.T) {
 	}
 	if names["photo.jpg"] {
 		t.Error("expected photo.jpg to be filtered out")
+	}
+}
+
+func TestBuildEntriesSortsAndHides(t *testing.T) {
+	fsys := newTestFS(fstest.MapFS{
+		"b.txt":       {},
+		"A.txt":       {},
+		".hidden":     {},
+		"zdir/x":      {},
+		"Adir/y":      {},
+		".hiddendir/": {Mode: 0o755 | fs.ModeDir},
+	})
+	raw, err := fsys.ReadDir(".")
+	if err != nil {
+		t.Fatalf("ReadDir error: %v", err)
+	}
+
+	var got []string
+	for _, e := range BuildEntries(fsys, ".", raw, false, nil, nil) {
+		got = append(got, e.Name)
+	}
+	if want := "Adir zdir A.txt b.txt"; strings.Join(got, " ") != want {
+		t.Errorf("entries = %v, want %s", got, want)
+	}
+
+	got = nil
+	for _, e := range BuildEntries(fsys, ".", raw, true, nil, nil) {
+		if e.IsHidden != strings.HasPrefix(e.Name, ".") {
+			t.Errorf("%s: IsHidden = %v", e.Name, e.IsHidden)
+		}
+		got = append(got, e.Path)
+	}
+	if want := ".hiddendir Adir zdir .hidden A.txt b.txt"; strings.Join(got, " ") != want {
+		t.Errorf("entries with hidden = %v, want %s", got, want)
+	}
+}
+
+func TestFormatSize(t *testing.T) {
+	cases := map[int64]string{
+		0:                          "0 B",
+		512:                        "512 B",
+		1024:                       "1 KB",
+		1536:                       "1.5 KB",
+		5 * 1024 * 1024:            "5 MB",
+		3 * 1024 * 1024 * 1024 / 2: "1.5 GB",
+	}
+	for n, want := range cases {
+		if got := FormatSize(n); got != want {
+			t.Errorf("FormatSize(%d) = %q, want %q", n, got, want)
+		}
 	}
 }

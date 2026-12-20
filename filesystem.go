@@ -6,10 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rummage-dev/rummage/internal/core"
 )
 
 // FileEntry represents a single file or directory in a listing.
@@ -30,7 +31,11 @@ func ReadDir(dir string, showHidden bool, filters []string) ([]FileEntry, error)
 	if err != nil {
 		return nil, err
 	}
-	return buildEntries(osFS{}, dir, entries, showHidden, filters, nil), nil
+	var result []FileEntry
+	for _, e := range core.BuildEntries(osFS{}, dir, entries, showHidden, filters, nil) {
+		result = append(result, FileEntry(e))
+	}
+	return result, nil
 }
 
 // ParentDir returns the parent directory of the given path.
@@ -96,56 +101,7 @@ func ToWSLPath(p string) string {
 
 // FormatSize returns a human-readable file size string.
 func FormatSize(bytes int64) string {
-	const (
-		KB = 1024
-		MB = KB * 1024
-		GB = MB * 1024
-	)
-	switch {
-	case bytes >= GB:
-		return formatFloat(float64(bytes)/float64(GB)) + " GB"
-	case bytes >= MB:
-		return formatFloat(float64(bytes)/float64(MB)) + " MB"
-	case bytes >= KB:
-		return formatFloat(float64(bytes)/float64(KB)) + " KB"
-	default:
-		return formatInt(bytes) + " B"
-	}
-}
-
-func formatFloat(f float64) string {
-	return strings.TrimRight(strings.TrimRight(stringFromFloat(f), "0"), ".")
-}
-
-func stringFromFloat(f float64) string {
-	whole := int64(f)
-	frac := int64((f - float64(whole)) * 10)
-	if frac < 0 {
-		frac = -frac
-	}
-	return formatInt(whole) + "." + formatInt(frac)
-}
-
-func formatInt(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
+	return core.FormatSize(bytes)
 }
 
 // CreateFile creates an empty file at the given path.
@@ -239,40 +195,6 @@ func ResolvePath(p string) string {
 		return resolved
 	}
 	return abs
-}
-
-// isHidden checks whether a file name represents a hidden file.
-func isHidden(name string) bool {
-	return strings.HasPrefix(name, ".")
-}
-
-// matchesAnyFilter checks if the file name matches at least one glob pattern.
-func matchesAnyFilter(name string, filters []string) bool {
-	for _, pattern := range filters {
-		matched, err := filepath.Match(pattern, name)
-		if err == nil && matched {
-			return true
-		}
-	}
-	return false
-}
-
-// matchesAnyExtension reports whether the file name carries one of the given
-// extensions, compared case-insensitively. Extensions are expected in
-// normalized lowercase leading-dot form (see WithExtensions).
-func matchesAnyExtension(name string, extensions []string) bool {
-	ext := strings.ToLower(filepath.Ext(name))
-	return slices.Contains(extensions, ext)
-}
-
-// passesFilters reports whether a file name should be visible given the glob
-// filters and extension restrictions. With neither set, every file passes;
-// otherwise the file must match at least one filter or extension.
-func passesFilters(name string, filters, extensions []string) bool {
-	if len(filters) == 0 && len(extensions) == 0 {
-		return true
-	}
-	return matchesAnyFilter(name, filters) || matchesAnyExtension(name, extensions)
 }
 
 // expandHome expands a leading ~ or ~/ to the user's home directory. The

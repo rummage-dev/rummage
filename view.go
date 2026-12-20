@@ -2,13 +2,11 @@ package finder
 
 import (
 	"fmt"
-	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rummage-dev/rummage/internal/core"
 )
 
 // View renders the full picker UI as a string.
@@ -16,124 +14,99 @@ func (m Model) View() string {
 	if m.quitting {
 		return ""
 	}
+	return m.render(m.core.Frame())
+}
 
+// render styles and lays out a frame.
+func (m Model) render(f core.Frame) string {
 	var b strings.Builder
 
-	b.WriteString(m.styles.Title.Render(truncate(m.options.Title, m.width)))
+	b.WriteString(m.styles.Title.Render(truncate(f.Title, f.Width)))
 	b.WriteString("\n")
 
-	displayDir := sanitizeControl(m.fsys.Display(m.dir))
-	maxPath := m.width - 4
+	displayDir := f.Breadcrumb.String()
+	maxPath := f.Width - 4
 	if maxPath > 0 && lipgloss.Width(displayDir) > maxPath {
 		displayDir = "…" + truncateTail(displayDir, maxPath-1)
 	}
 	b.WriteString(m.styles.Path.Render(displayDir))
 	b.WriteString("\n")
 
-	if m.options.Mode == ModeFolder || m.options.Mode == ModeAny {
+	if f.SelectHint {
 		b.WriteString(m.styles.Help.Render("  press 's' to select this directory"))
 		b.WriteString("\n")
 	}
 
-	if m.err != nil {
-		// Sanitized like every other untrusted string: filesystem errors embed
-		// the path (os.ReadDir returns *PathError), so a directory whose name
-		// carries escape sequences would otherwise reach the terminal raw
-		// through this banner even though the entry list itself is safe.
-		b.WriteString(m.styles.Cursor.Render(sanitizeControl(fmt.Sprintf("Error: %v", m.err))))
+	if f.Error.String() != "" {
+		b.WriteString(m.styles.Cursor.Render(f.Error.String()))
 		b.WriteString("\n")
-		return m.clampView(b.String())
+		return clampView(b.String(), f.Width, f.Height)
 	}
-
-	listW, prevW, prevH := m.layout()
-	visible := m.visibleRows()
 
 	var listLines []string
-	if len(m.entries) == 0 {
+	if f.Empty {
 		listLines = append(listLines, m.styles.Help.Render("  (empty directory)"))
 	}
-
-	end := min(m.offset+visible, len(m.entries))
-	for i := m.offset; i < end; i++ {
-		entry := m.entries[i]
-		isCursor := i == m.cursor
-		_, isSelected := m.selected[entry.Path]
-		var matched []int
-		if m.searching {
-			matched = m.matchIdx[entry.Path]
-		}
-		listLines = append(listLines, m.renderEntry(entry, isCursor, isSelected, listW, matched))
+	for _, r := range f.Rows {
+		listLines = append(listLines, m.renderRow(r, f.ListWidth, f.Multi))
 	}
 
-	if prevW > 0 && prevH > 0 {
-		b.WriteString(m.renderSplit(listLines, listW, prevW, prevH))
+	if f.Preview != nil {
+		b.WriteString(m.renderSplit(listLines, f.ListWidth, f.Preview))
 	} else {
 		b.WriteString(strings.Join(listLines, "\n"))
 	}
 	b.WriteString("\n")
 
-	var statusParts []string
-	if len(m.entries) > visible {
-		statusParts = append(statusParts, fmt.Sprintf("%d/%d", m.cursor+1, len(m.entries)))
-	}
-	if m.options.Mode == ModeMultiple && len(m.selected) > 0 {
-		statusParts = append(statusParts, fmt.Sprintf("%d selected", len(m.selected)))
-	}
-	if len(statusParts) > 0 {
-		b.WriteString(m.styles.StatusBar.Render("  " + strings.Join(statusParts, "  •  ")))
+	if len(f.Status) > 0 {
+		b.WriteString(m.styles.StatusBar.Render("  " + strings.Join(f.Status, "  •  ")))
 		b.WriteString("\n")
 	}
 
-	if m.searching {
+	if f.Searching {
 		b.WriteString(m.styles.SearchPrompt.Render("/"))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.searchTerm)))
+		b.WriteString(m.styles.SearchText.Render(f.Search.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	}
 
-	switch m.inputMode {
-	case inputNewFile:
+	switch f.Input {
+	case core.InputNewFile:
 		b.WriteString(m.styles.SearchPrompt.Render("  New file: "))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.inputText)))
+		b.WriteString(m.styles.SearchText.Render(f.InputText.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
-	case inputNewFolder:
+	case core.InputNewFolder:
 		b.WriteString(m.styles.SearchPrompt.Render("  New folder: "))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.inputText)))
+		b.WriteString(m.styles.SearchText.Render(f.InputText.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
-	case inputConfirmDelete:
-		if m.cursor >= 0 && m.cursor < len(m.entries) {
-			name := sanitizeControl(m.entries[m.cursor].Name)
-			if m.entries[m.cursor].IsDir {
-				name += "/"
-			}
-			b.WriteString(m.styles.Cursor.Render(
-				fmt.Sprintf("  Delete %s? (y/n)", name),
-			))
-			b.WriteString("\n")
-		}
-	}
-
-	if m.statusMsg != "" {
-		b.WriteString(m.styles.Cursor.Render("  " + sanitizeControl(m.statusMsg)))
+	case core.InputDelete:
+		b.WriteString(m.styles.Cursor.Render(
+			fmt.Sprintf("  Delete %s? (y/n)", f.InputText.String()),
+		))
 		b.WriteString("\n")
 	}
 
-	b.WriteString(m.renderHelp())
+	if f.Message.String() != "" {
+		b.WriteString(m.styles.Cursor.Render("  " + f.Message.String()))
+		b.WriteString("\n")
+	}
 
-	return m.clampView(b.String())
+	b.WriteString(m.renderHelp(f.Help))
+
+	return clampView(b.String(), f.Width, f.Height)
 }
 
 // clampView hard-limits the rendered view to the terminal dimensions: each line
 // is truncated to the width and the whole frame to the height. This guarantees
 // no line wraps and the frame never exceeds the screen — which would otherwise
 // make the terminal scroll and corrupt the display on every repaint.
-func (m Model) clampView(s string) string {
-	if m.width <= 0 || m.height <= 0 {
+func clampView(s string, width, height int) string {
+	if width <= 0 || height <= 0 {
 		return s
 	}
-	return lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render(s)
+	return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(s)
 }
 
 // truncate shortens s to fit width display cells, appending an ellipsis when
@@ -165,37 +138,6 @@ func truncateTail(s string, width int) string {
 	return s
 }
 
-// sanitizeControl defuses terminal escape/control-sequence injection from
-// untrusted input (filenames and file contents are attacker-controlled when the
-// picker browses directories the user did not author). It replaces every
-// control character — C0 (0x00–0x1F), DEL (0x7F), and C1 (U+0080–U+009F), which
-// unicode.IsControl covers — with '?'. Each byte that is not valid UTF-8 is
-// replaced with '?' too: a raw 0x9B decodes as U+FFFD, not as a control rune,
-// yet 8-bit terminals read it as CSI. Legitimate names (valid UTF-8 with no
-// control characters) are returned unchanged. Every replacement is exactly one
-// rune, so the output has as many runes as the input decodes to; highlightName
-// relies on this to map match offsets.
-//
-// Runes listed in keep are passed through unchanged; callers preserve '\n' and
-// '\t' for multi-line preview text, which clipLines handles separately.
-func sanitizeControl(s string, keep ...rune) string {
-	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return isUnsafeRune(r, keep) }) {
-		return s // fast path: the common case has nothing to sanitize
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for len(s) > 0 {
-		r, size := utf8.DecodeRuneInString(s)
-		if r == utf8.RuneError && size == 1 || isUnsafeRune(r, keep) {
-			b.WriteByte('?')
-		} else {
-			b.WriteString(s[:size])
-		}
-		s = s[size:]
-	}
-	return b.String()
-}
-
 // SanitizeText replaces control characters (C0, DEL and C1) and bytes that are
 // not valid UTF-8 in s with '?', so untrusted text such as a file name or file
 // contents cannot inject terminal escape sequences. Runes listed in keep pass
@@ -203,30 +145,27 @@ func sanitizeControl(s string, keep ...rune) string {
 // '\t'. The picker already does this for everything it renders except
 // PreviewFunc output.
 func SanitizeText(s string, keep ...rune) string {
-	return sanitizeControl(s, keep...)
-}
-
-func isUnsafeRune(r rune, keep []rune) bool {
-	if slices.Contains(keep, r) {
-		return false
-	}
-	return unicode.IsControl(r)
+	return core.Sanitize(s, keep...).String()
 }
 
 // renderSplit lays the file list and the preview pane out side by side. Both
-// columns are pinned to prevH rows so the body's height stays constant as the
-// selection changes — otherwise the footer would jump as previews vary in
+// columns are pinned to the pane height so the body's height stays constant as
+// the selection changes — otherwise the footer would jump as previews vary in
 // length.
-func (m Model) renderSplit(listLines []string, listW, prevW, prevH int) string {
-	left := lipgloss.NewStyle().Width(listW).Height(prevH).Render(strings.Join(listLines, "\n"))
-	content := m.styles.Preview.Render(strings.Join(m.previewLines, "\n"))
-	right := m.styles.PreviewBorder.Width(prevW).Height(prevH).Render(content)
+func (m Model) renderSplit(listLines []string, listW int, p *core.Preview) string {
+	left := lipgloss.NewStyle().Width(listW).Height(p.Height).Render(strings.Join(listLines, "\n"))
+	text := p.Text.String()
+	if p.Raw != "" {
+		text = string(p.Raw)
+	}
+	content := m.styles.Preview.Render(strings.Join(clipLines(text, p.ClipWidth, p.ClipHeight), "\n"))
+	right := m.styles.PreviewBorder.Width(p.Width).Height(p.Height).Render(content)
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 }
 
-func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, matched []int) string {
+func (m Model) renderRow(r core.Row, width int, multi bool) string {
 	var prefix string
-	if isCursor {
+	if r.Cursor {
 		prefix = m.styles.Cursor.Render("> ")
 	} else {
 		prefix = "  "
@@ -234,9 +173,9 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 
 	var marker string
 	markerWidth := 0
-	if m.options.Mode == ModeMultiple {
+	if multi {
 		markerWidth = 4
-		if isSelected {
+		if r.Selected {
 			marker = m.styles.Selected.Render("[x] ")
 		} else {
 			marker = "[ ] "
@@ -246,68 +185,42 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 	sizeWidth := 10
 	overhead := 2 + markerWidth + 2 + sizeWidth
 	maxName := max(width-overhead, 10)
-
-	displayName := sanitizeControl(e.Name)
-	if e.IsDir {
-		displayName += "/"
-	}
-	displayName = truncate(displayName, maxName)
+	displayName := truncate(r.Name.String(), maxName)
 
 	var baseStyle lipgloss.Style
 	switch {
-	case isSelected:
+	case r.Selected:
 		baseStyle = m.styles.Selected
-	case e.IsDir && e.IsHidden:
+	case r.Dir && r.Hidden:
 		baseStyle = m.styles.HiddenDir
-	case e.IsDir:
+	case r.Dir:
 		baseStyle = m.styles.Directory
-	case e.IsHidden:
+	case r.Hidden:
 		baseStyle = m.styles.HiddenFile
 	default:
 		baseStyle = m.styles.File
 	}
 
 	var name string
-	if len(matched) > 0 && !isSelected {
-		name = highlightName(displayName, e.Name, baseStyle, m.styles.Match, matched)
+	if len(r.Match) > 0 {
+		name = highlight(displayName, r.Match, baseStyle, m.styles.Match)
 	} else {
 		name = baseStyle.Render(displayName)
 	}
 
-	var size string
-	if !e.IsDir {
-		size = m.styles.FileSize.Render(FormatSize(e.Size))
-	} else {
-		size = m.styles.FileSize.Render("")
-	}
-
-	return prefix + marker + name + "  " + size
+	return prefix + marker + name + "  " + m.styles.FileSize.Render(r.Size)
 }
 
-// highlightName renders s, the sanitized and possibly truncated display form of
-// name, with matched characters in the match style and the rest in the base
-// style. matched holds byte offsets into name (as returned by the fuzzy
-// matcher). Sanitizing can shorten a rune (U+0085 becomes '?'), so the offsets
-// are mapped by rune position, which sanitizeControl preserves; offsets beyond
-// the displayed name are simply never reached.
-func highlightName(s, name string, base, match lipgloss.Style, matched []int) string {
-	offsets := make(map[int]bool, len(matched))
-	for _, i := range matched {
-		offsets[i] = true
-	}
-	hit := make(map[int]bool, len(matched))
-	n := 0
-	for i := range name {
-		if offsets[i] {
-			hit[n] = true
-		}
-		n++
-	}
+// highlight renders s, a possibly truncated display name, with the runes at
+// the ascending positions in match in the match style and the rest in the
+// base style. Positions beyond the truncated name are simply never reached.
+func highlight(s string, match []int, base, hl lipgloss.Style) string {
 	var b strings.Builder
-	n = 0
+	n := 0
 	for _, r := range s {
-		if hit[n] {
-			b.WriteString(match.Render(string(r)))
+		if len(match) > 0 && match[0] == n {
+			b.WriteString(hl.Render(string(r)))
+			match = match[1:]
 		} else {
 			b.WriteString(base.Render(string(r)))
 		}
@@ -316,122 +229,22 @@ func highlightName(s, name string, base, match lipgloss.Style, matched []int) st
 	return b.String()
 }
 
-// helpBinding is a key-description pair for the help bar.
-type helpBinding struct {
-	key  string
-	desc string
+// helpSep separates the items on a line of the help bar.
+const helpSep = " | "
+
+func (m Model) renderHelp(lines [][]core.HelpItem) string {
+	sep := m.styles.HelpSep.Render(helpSep)
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		items := make([]string, len(line))
+		for j, it := range line {
+			items[j] = renderHelpItem(m.styles, it)
+		}
+		out[i] = strings.Join(items, sep)
+	}
+	return strings.Join(out, "\n")
 }
 
-func (m Model) renderHelp() string {
-	return strings.Join(m.helpLines(), "\n")
-}
-
-// helpLines builds the help bar, wrapped to the terminal width, returning one
-// string per line. visibleRows uses its length to size the file list so the
-// view never overflows the terminal when the help bar wraps.
-func (m Model) helpLines() []string {
-	var bindings []helpBinding
-
-	switch m.options.Mode {
-	case ModeFile:
-		bindings = append(bindings,
-			helpBinding{m.keys.Select.Help().Key, "open/select"},
-		)
-	case ModeFolder:
-		bindings = append(bindings,
-			helpBinding{m.keys.Select.Help().Key, "select dir"},
-			helpBinding{m.keys.Navigate.Help().Key, "open dir"},
-			helpBinding{m.keys.SelectDir.Help().Key, "select here"},
-		)
-	case ModeAny:
-		bindings = append(bindings,
-			helpBinding{m.keys.Select.Help().Key, "open/select"},
-			helpBinding{m.keys.Toggle.Help().Key, "select item"},
-			helpBinding{m.keys.SelectDir.Help().Key, "select here"},
-		)
-	case ModeMultiple:
-		bindings = append(bindings,
-			helpBinding{m.keys.Toggle.Help().Key, "toggle"},
-			helpBinding{m.keys.ToggleAll.Help().Key, "toggle all"},
-			helpBinding{m.keys.Navigate.Help().Key, "open dir"},
-			helpBinding{m.keys.Select.Help().Key, "confirm"},
-		)
-	}
-
-	bindings = append(bindings,
-		helpBinding{m.keys.Back.Help().Key, m.keys.Back.Help().Desc},
-		helpBinding{m.keys.Search.Help().Key, m.keys.Search.Help().Desc},
-	)
-	if !m.hiddenForced {
-		bindings = append(bindings,
-			helpBinding{m.keys.Hidden.Help().Key, m.keys.Hidden.Help().Desc},
-		)
-	}
-
-	if m.options.Interactive {
-		if m.options.Mode != ModeFolder {
-			bindings = append(bindings,
-				helpBinding{m.keys.NewFile.Help().Key, m.keys.NewFile.Help().Desc},
-			)
-			bindings = append(bindings,
-				helpBinding{m.keys.NewFolder.Help().Key, m.keys.NewFolder.Help().Desc},
-			)
-		} else {
-			bindings = append(bindings,
-				helpBinding{m.keys.NewFile.Help().Key + "/" + m.keys.NewFolder.Help().Key, m.keys.NewFolder.Help().Desc},
-			)
-		}
-		bindings = append(bindings,
-			helpBinding{m.keys.Delete.Help().Key, m.keys.Delete.Help().Desc},
-		)
-	}
-
-	bindings = append(bindings,
-		helpBinding{m.keys.Cancel.Help().Key, "quit"},
-	)
-
-	sep := m.styles.HelpSep.Render(" | ")
-	var rendered []string
-	for _, b := range bindings {
-		item := m.styles.HelpKey.Render(b.key) + " " + m.styles.HelpDesc.Render(b.desc)
-		rendered = append(rendered, item)
-	}
-
-	maxWidth := m.width
-	if maxWidth <= 0 {
-		maxWidth = 80
-	}
-
-	sepWidth := lipgloss.Width(sep)
-	var lines []string
-	var currentLine string
-	currentWidth := 0
-
-	for _, item := range rendered {
-		visibleWidth := lipgloss.Width(item)
-
-		needed := visibleWidth
-		if currentWidth > 0 {
-			needed += sepWidth
-		}
-
-		if currentWidth > 0 && currentWidth+needed > maxWidth {
-			lines = append(lines, currentLine)
-			currentLine = item
-			currentWidth = visibleWidth
-		} else {
-			if currentWidth > 0 {
-				currentLine += sep + item
-				currentWidth += sepWidth + visibleWidth
-			} else {
-				currentLine = item
-				currentWidth = visibleWidth
-			}
-		}
-	}
-	if currentLine != "" {
-		lines = append(lines, currentLine)
-	}
-
-	return lines
+func renderHelpItem(s Styles, it core.HelpItem) string {
+	return s.HelpKey.Render(it.Key) + " " + s.HelpDesc.Render(it.Desc)
 }
