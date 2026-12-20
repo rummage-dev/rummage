@@ -190,11 +190,14 @@ func DeletePath(p string) error {
 
 // isFilesystemRoot reports whether the absolute path abs is a root: nothing but
 // separators follows its volume name. On Windows this covers drive roots and
-// UNC share roots, including their \\?\ forms, which filepath.Dir does not
-// return unchanged on every Go version.
+// UNC share roots. Before Go 1.27, VolumeName(`\\?\UNC\host\share`) is only
+// `\\?\UNC`, so that prefix is rewritten to the plain `\\host\share` form first.
 func isFilesystemRoot(abs string) bool {
+	if len(abs) >= 8 && strings.EqualFold(abs[:8], `\\?\UNC\`) {
+		abs = `\\` + abs[8:]
+	}
 	rest := abs[len(filepath.VolumeName(abs)):]
-	return strings.TrimLeft(rest, string(filepath.Separator)+"/") == ""
+	return strings.TrimLeft(filepath.ToSlash(rest), "/") == ""
 }
 
 // validateName checks that a file or directory name is safe.
