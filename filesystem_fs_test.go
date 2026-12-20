@@ -2,6 +2,7 @@ package finder_test
 
 import (
 	"io/fs"
+	"path"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -126,5 +127,138 @@ func TestFSPreviewReadsFile(t *testing.T) {
 	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
 	if view := m.View(); !strings.Contains(view, "package main") {
 		t.Errorf("expected alpha.go contents in the preview pane:\n%s", view)
+	}
+}
+
+// absFS is a FileSystem with absolute, slash-separated paths, like an SFTP
+// backend. It rejects relative paths, so a start directory rewritten with io/fs
+// rules fails to read.
+type absFS struct{ files fstest.MapFS }
+
+func (a absFS) rel(name string) (string, error) {
+	if !strings.HasPrefix(name, "/") {
+		return "", &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	if name == "/" {
+		return ".", nil
+	}
+	return name[1:], nil
+}
+
+func (a absFS) Open(name string) (fs.File, error) {
+	r, err := a.rel(name)
+	if err != nil {
+		return nil, err
+	}
+	return a.files.Open(r)
+}
+
+func (a absFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	r, err := a.rel(name)
+	if err != nil {
+		return nil, err
+	}
+	return a.files.ReadDir(r)
+}
+
+func (absFS) Parent(p string) string       { return path.Dir(p) }
+func (absFS) Base(p string) string         { return path.Base(p) }
+func (absFS) Join(dir, name string) string { return path.Join(dir, name) }
+func (absFS) Display(p string) string      { return p }
+func (absFS) Root() string                 { return "/" }
+
+func sampleAbsFS() absFS {
+	return absFS{files: fstest.MapFS{
+		"etc/hosts":            {Data: []byte("x")},
+		"home/user/notes.txt":  {Data: []byte("x")},
+		"home/user/docs/a.txt": {Data: []byte("x")},
+	}}
+}
+
+// startDir returns the directory a picker built from opts starts in, read back
+// by selecting the current directory.
+func startDir(t *testing.T, opts finder.Options) string {
+	t.Helper()
+	opts.Mode = finder.ModeAny
+	m := finder.NewModel(opts)
+	m = send(t, m, m.Init()())
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	return m.SelectedPath()
+}
+
+func TestCustomFSStartDir(t *testing.T) {
+	wd := finder.DefaultOptions().StartDir
+	cases := []struct {
+		name string
+		set  func(*finder.Options)
+		want string
+	}{
+		{"default", func(*finder.Options) {}, "/"},
+		{"empty", func(o *finder.Options) { o.StartDir = "" }, "/"},
+		{"WithStartDir", finder.WithStartDir("/home/user"), "/home/user"},
+		{"field", func(o *finder.Options) { o.StartDir = "/home/user/docs" }, "/home/user/docs"},
+		{"WithStartDir working directory", finder.WithStartDir(wd), wd},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			opts := finder.DefaultOptions()
+			opts.FS = sampleAbsFS()
+			c.set(&opts)
+			if got := startDir(t, opts); got != c.want {
+				t.Errorf("started in %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestCustomFSStartDirWithoutDefaults(t *testing.T) {
+	if got := startDir(t, finder.Options{FS: sampleAbsFS()}); got != "/" {
+		t.Errorf("started in %q, want the root", got)
+	}
+	opts := finder.Options{FS: sampleAbsFS(), StartDir: "/etc"}
+	if got := startDir(t, opts); got != "/etc" {
+		t.Errorf("started in %q, want /etc", got)
+	}
+}
+
+func TestCustomFSAbsoluteStartDirNavigation(t *testing.T) {
+	opts := finder.DefaultOptions()
+	opts.FS = sampleAbsFS()
+	finder.WithStartDir("/home/user")(&opts)
+	m := finder.NewModel(opts)
+	m = send(t, m, m.Init()())
+	if err := m.Err(); err != nil {
+		t.Fatalf("reading the start directory: %v", err)
+	}
+
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := m.SelectedPath(); got != "/home/user/notes.txt" {
+		t.Errorf("selected %q, want /home/user/notes.txt", got)
+	}
+}
+
+func TestWithFSStartDirKeepsFSRules(t *testing.T) {
+	cases := []struct {
+		name string
+		dir  string
+		want string
+	}{
+		{"default", "", "."},
+		{"relative", "sub", "sub"},
+		{"trailing slash", "sub/", "sub"},
+		{"absolute OS path", t.TempDir(), "."},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			opts := finder.DefaultOptions()
+			finder.WithFS(sampleFS())(&opts)
+			if c.dir != "" {
+				finder.WithStartDir(c.dir)(&opts)
+			}
+			if got := startDir(t, opts); got != c.want {
+				t.Errorf("started in %q, want %q", got, c.want)
+			}
+		})
 	}
 }

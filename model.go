@@ -110,13 +110,16 @@ func NewModel(opts Options) Model {
 	} else {
 		// Symlink expansion is OS-specific and meaningless for a custom FS.
 		opts.ExpandSymlinks = false
-		// DefaultOptions seeds StartDir with an absolute OS path, which has no
-		// meaning here; fall back to the filesystem root unless the caller gave
-		// a relative in-FS path.
-		if startDir == "" || filepath.IsAbs(startDir) {
+		if _, isAdapter := fsys.(fsAdapter); isAdapter {
+			// io/fs paths are relative, so an absolute StartDir cannot name a
+			// directory in it.
+			if startDir == "" || filepath.IsAbs(startDir) {
+				startDir = fsys.Root()
+			} else {
+				startDir = cleanFSPath(startDir)
+			}
+		} else if startDir == "" || startDir == opts.defaultStartDir {
 			startDir = fsys.Root()
-		} else {
-			startDir = cleanFSPath(startDir)
 		}
 	}
 	opts.StartDir = startDir
@@ -158,7 +161,9 @@ func (m Model) State() State {
 }
 
 // Done reports whether the user has finished with the picker (either selected
-// or cancelled).
+// or cancelled). Once done, Update ignores key messages and pending directory
+// reads, so the result and DoneMsg do not change; window-size messages still
+// apply.
 func (m Model) Done() bool {
 	return m.state != StateBrowsing
 }
@@ -252,6 +257,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.resizePreview()
 
 	case dirReadMsg:
+		if m.Done() {
+			return m, nil
+		}
 		if msg.err != nil {
 			m.err = msg.err
 			m.entries = nil
@@ -288,6 +296,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.Done() {
+			return m, nil
+		}
 		prev := m.currentPath()
 		updated, cmd := m.handleKey(msg)
 		nm, ok := updated.(Model)

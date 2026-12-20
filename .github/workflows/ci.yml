@@ -5,11 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"
 
 permissions:
   contents: read
 
-# Pushes get a unique group (run_id) so main runs are never cancelled or queued.
+# Pushes and scheduled runs get a unique group (run_id) so main runs are never cancelled or queued.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -18,6 +20,7 @@ jobs:
   test:
     # Stable jobs keep the plain "test (<os>)" name used by branch protection.
     name: ${{ matrix.go == 'stable' && format('test ({0})', matrix.os) || format('test ({0}, go {1})', matrix.os, matrix.go) }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -68,6 +71,7 @@ jobs:
 
   gofmt:
     name: gofmt
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -90,6 +94,7 @@ jobs:
 
   lint:
     name: golangci-lint
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -124,6 +129,7 @@ jobs:
 
   tidy:
     name: go mod tidy
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

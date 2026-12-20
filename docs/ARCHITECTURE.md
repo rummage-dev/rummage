@@ -115,11 +115,11 @@ The preview is loaded the same way, through a command that returns a `previewMsg
 
 The model never touches `os` directly. It reads and navigates through the `FileSystem` interface (`filesystem_fs.go`), which owns both directory access and path manipulation (`Parent`, `Base`, `Join`, `Display`, `Root`), so every stored path is in that backend's path space. The default `osFS` passes straight through to the OS helpers in `filesystem.go`. `WithFS` wraps any `io/fs.FS` in `fsAdapter`, which works in slash-separated, root-relative paths with `.` as the root.
 
-Writes go through the optional `WritableFileSystem` extension. `osFS` implements it; `fsAdapter` does not, so on an `io/fs` backend the create/delete keys only show a read-only status message. For non-OS backends, `NewModel` disables symlink expansion and replaces an absolute start directory (such as the default working directory) with the backend's root.
+Writes go through the optional `WritableFileSystem` extension. `osFS` implements it; `fsAdapter` does not, so on an `io/fs` backend the create/delete keys only show a read-only status message. For non-OS backends, `NewModel` disables symlink expansion. On `fsAdapter` it replaces an absolute start directory (such as the default working directory) with the root and cleans a relative one with `io/fs` rules. Any other backend gets `StartDir` unchanged, unless it is empty or still the working directory recorded by `DefaultOptions`, in which case it starts at `Root()`.
 
 ### Standalone and Embedded Mode
 
-Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`.
+Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`. Once the state leaves browsing, `Update` drops key messages and late `dirReadMsg`s, so the result cannot change while a parent keeps forwarding messages; `tea.WindowSizeMsg` still applies.
 
 ### Preview Pane
 

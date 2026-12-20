@@ -33,8 +33,9 @@ type FileSystem interface {
 	Join(dir, name string) string
 	// Display renders path for the breadcrumb shown to the user.
 	Display(path string) string
-	// Root returns the path the picker starts at when no start directory is
-	// given.
+	// Root returns the path the picker starts at when Options.StartDir is
+	// empty or still holds the working directory set by DefaultOptions. Any
+	// other StartDir is used as given, in this filesystem's path syntax.
 	Root() string
 }
 

@@ -39,7 +39,8 @@ func (m Mode) String() string {
 
 // Options holds the configuration for a picker session.
 type Options struct {
-	// StartDir is the initial directory shown in the picker.
+	// StartDir is the initial directory shown in the picker. How it is read
+	// depends on FS.
 	StartDir string
 	// Filters is a list of glob patterns to filter visible files (e.g. "*.go", "*.txt").
 	// Matching is case-sensitive (see filepath.Match). Empty means show all files.
@@ -88,11 +89,22 @@ type Options struct {
 	// io/fs.FS (e.g. an embed.FS or fstest.MapFS). Any other FileSystem can be
 	// assigned directly; interactive create/delete works only if it also
 	// implements WritableFileSystem.
+	//
+	// Under WithFS, StartDir is a relative, slash-separated path in the
+	// io/fs.FS, and an absolute one starts at the root. Any other FileSystem
+	// receives StartDir unchanged, in its own path syntax, and starts at its
+	// Root when StartDir is empty or still holds the working directory set by
+	// DefaultOptions. ExpandSymlinks applies only to the host operating system.
 	FS FileSystem
 	// KeyMap overrides the default keybindings. Nil means use defaults.
 	KeyMap *KeyMap
 	// Styles overrides the default visual styles. Nil means use defaults.
 	Styles *Styles
+
+	// defaultStartDir is the OS working directory DefaultOptions put in
+	// StartDir. A custom FileSystem starts at its Root while StartDir still
+	// holds it.
+	defaultStartDir string
 }
 
 // Option is a functional option for configuring the picker.
@@ -124,23 +136,25 @@ func DefaultOptions() Options {
 	dir, _ = filepath.Abs(dir)
 
 	return Options{
-		StartDir:    dir,
-		Filters:     nil,
-		ShowHidden:  false,
-		Mode:        ModeFile,
-		Title:       "Select a file",
-		Height:      0,
-		FuzzySearch: true,
+		StartDir:        dir,
+		Filters:         nil,
+		ShowHidden:      false,
+		Mode:            ModeFile,
+		Title:           "Select a file",
+		Height:          0,
+		FuzzySearch:     true,
+		defaultStartDir: dir,
 	}
 }
 
 // WithStartDir sets the initial directory for the picker. For the default OS
-// backend the path is resolved to an absolute path when the picker starts; for
-// a custom filesystem (see WithFS) it is interpreted as a relative,
-// slash-separated path within that filesystem.
+// backend the path is resolved to an absolute path when the picker starts.
+// Under WithFS it is a relative, slash-separated path within that filesystem.
+// Any other FileSystem in Options.FS receives it unchanged.
 func WithStartDir(dir string) Option {
 	return func(o *Options) {
 		o.StartDir = dir
+		o.defaultStartDir = ""
 	}
 }
 
