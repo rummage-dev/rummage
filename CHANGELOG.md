@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
+No public API or behavior changes.
+
+### Changed
+
+- The picker's state machine, entry building, filtering, preview cache and
+  sanitizer moved into an internal package, `internal/core`, that does not
+  depend on Charm. The root package is now a thin Bubble Tea v2 adapter around
+  it. Raw `View()` output is byte-identical to v0.5.0 across a large recorded
+  set of interactions.
+- Sanitization is enforced by type inside the core: untrusted text reaches the
+  render data only as a sanitized `SafeText` value, and the one deliberate
+  exception, custom `PreviewFunc` output, is carried as an explicitly raw type.
+- Code uses current Go idioms (`slices.Contains`, `min`/`max`,
+  range-over-int), and the `modernize` and `depguard` linters keep it that way
+  and keep Charm out of the core.
+
 ## [0.5.0] - 2026-12-20
 
 ### Changed
@@ -262,7 +280,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/rummage-dev/rummage/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rummage-dev/rummage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rummage-dev/rummage/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/rummage-dev/rummage/compare/v0.3.2...v0.3.3
