@@ -1,9 +1,13 @@
 package finder_test
 
 import (
+	"context"
+	"io"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
@@ -342,5 +346,62 @@ func TestEmbeddedIgnoresPasteAfterDone(t *testing.T) {
 	}
 	if plainView(m) != before {
 		t.Error("paste after done changed the view")
+	}
+}
+
+// embedParent is a minimal parent program that embeds the picker, selects the
+// highlighted entry once its preview is on screen, and quits on DoneMsg.
+type embedParent struct {
+	picker finder.Model
+	sent   bool
+	done   *finder.DoneMsg
+}
+
+func (p embedParent) Init() tea.Cmd { return p.picker.Init() }
+
+func (p embedParent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if done, ok := msg.(finder.DoneMsg); ok {
+		p.done = &done
+		return p, tea.Quit
+	}
+	var cmd tea.Cmd
+	p.picker, cmd = p.picker.Update(msg)
+	if !p.sent && strings.Contains(plainView(p.picker), "PREVIEW_BODY") {
+		p.sent = true
+		enter := func() tea.Msg { return tea.KeyPressMsg{Code: tea.KeyEnter} }
+		return p, tea.Batch(cmd, enter)
+	}
+	return p, cmd
+}
+
+func (p embedParent) View() tea.View { return tea.NewView(p.picker.View()) }
+
+// TestEmbeddedInProgram runs an embedded picker inside a parent Bubble Tea
+// program and checks that its directory read and preview commands, and the
+// DoneMsg, flow through the parent.
+func TestEmbeddedInProgram(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	parent := embedParent{picker: finder.New(
+		finder.WithFS(fstest.MapFS{"a.txt": {Data: []byte("PREVIEW_BODY")}}),
+		finder.WithPreview(true),
+	)}
+	p := tea.NewProgram(parent,
+		tea.WithContext(ctx),
+		tea.WithInput(nil),
+		tea.WithOutput(io.Discard),
+		tea.WithWindowSize(120, 40),
+	)
+	final, err := p.Run()
+	if err != nil {
+		t.Fatalf("program: %v", err)
+	}
+
+	done := final.(embedParent).done
+	if done == nil {
+		t.Fatal("expected the parent to receive a DoneMsg")
+	}
+	if done.State != finder.StateSelected || len(done.Paths) != 1 || done.Paths[0] != "a.txt" {
+		t.Errorf("DoneMsg = %+v, want StateSelected with [a.txt]", *done)
 	}
 }
