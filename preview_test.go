@@ -116,6 +116,27 @@ func TestPreviewCustomFunc(t *testing.T) {
 	}
 }
 
+func TestPreviewEnabledByOptions(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "note.txt", "SECRET_PREVIEW_BODY")
+
+	opts := finder.DefaultOptions()
+	opts.StartDir = dir
+	finder.WithPreview(true)(&opts)
+	if m := loadPreview(t, opts, 120, 40); !strings.Contains(m.View(), "SECRET_PREVIEW_BODY") {
+		t.Errorf("WithPreview(true) should show the built-in preview:\n%s", m.View())
+	}
+
+	opts = finder.DefaultOptions()
+	opts.StartDir = dir
+	finder.WithPreviewFunc(func(e finder.FileEntry, _, _ int) string {
+		return "OPTION_PREVIEW::" + e.Name
+	})(&opts)
+	if m := loadPreview(t, opts, 120, 40); !strings.Contains(m.View(), "OPTION_PREVIEW::note.txt") {
+		t.Errorf("WithPreviewFunc should enable the pane and use the custom renderer:\n%s", m.View())
+	}
+}
+
 // TestPreviewStableHeight guards against the layout jumping as the selection
 // moves between short and long previews: the rendered view must keep a constant
 // height.
