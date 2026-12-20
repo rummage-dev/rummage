@@ -62,7 +62,7 @@ func (m *Model) loadPreview() tea.Cmd {
 	m.previewPath = ""
 	m.previewText = ""
 	m.previewLoading = false
-	m.previewLines = nil
+	m.previewClipW, m.previewClipH = 0, 0
 
 	if !m.options.Preview {
 		return nil
@@ -79,7 +79,7 @@ func (m *Model) loadPreview() tea.Cmd {
 	m.previewPath = e.Path
 	m.previewW, m.previewH = prevW, prevH
 	m.previewLoading = true
-	m.previewLines = clipLines(previewPlaceholder, prevW, prevH)
+	m.previewClipW, m.previewClipH = prevW, prevH
 
 	pm := *m
 	seq := m.previewSeq
@@ -114,12 +114,7 @@ func (m *Model) resizePreview() tea.Cmd {
 // clipPreview fits the cached preview text, or the placeholder while it is
 // loading, to the pane.
 func (m *Model) clipPreview() {
-	_, prevW, prevH := m.layout()
-	text := m.previewText
-	if m.previewLoading {
-		text = previewPlaceholder
-	}
-	m.previewLines = clipLines(text, prevW, prevH)
+	_, m.previewClipW, m.previewClipH = m.layout()
 }
 
 // buildPreview produces the default preview text for an entry: a metadata

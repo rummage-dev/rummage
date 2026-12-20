@@ -76,7 +76,8 @@ type Model struct {
 	previewW       int
 	previewH       int
 	previewLoading bool
-	previewLines   []string
+	previewClipW   int
+	previewClipH   int
 
 	width  int
 	height int

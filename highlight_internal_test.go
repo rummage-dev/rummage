@@ -24,10 +24,10 @@ func TestFilterEntriesClearsMatchIdx(t *testing.T) {
 	}
 }
 
-// TestHighlightNamePreservesText guards the offset math: with the styling
+// TestHighlightPreservesText guards the offset math: with the styling
 // stripped, the output must equal the input with no dropped, duplicated, or
 // reordered characters.
-func TestHighlightNamePreservesText(t *testing.T) {
+func TestHighlightPreservesText(t *testing.T) {
 	base := lipgloss.NewStyle()
 	match := lipgloss.NewStyle().Bold(true)
 
@@ -41,8 +41,8 @@ func TestHighlightNamePreservesText(t *testing.T) {
 		{"README.md", []int{2, 3}},
 	}
 	for _, tc := range cases {
-		if got := ansi.Strip(highlightName(tc.name, tc.name, base, match, tc.matched)); got != tc.name {
-			t.Errorf("highlightName(%q, %v) = %q, want %q", tc.name, tc.matched, got, tc.name)
+		if got := ansi.Strip(highlight(tc.name, core.MatchRunes(tc.name, tc.matched), base, match)); got != tc.name {
+			t.Errorf("highlight(%q, %v) = %q, want %q", tc.name, tc.matched, got, tc.name)
 		}
 	}
 }
@@ -63,18 +63,22 @@ func TestHighlightAlignedAfterSanitizedRune(t *testing.T) {
 	for _, tc := range cases {
 		m := &Model{
 			options:    Options{FuzzySearch: true},
+			keys:       DefaultKeyMap(),
 			styles:     DefaultStyles(),
+			fsys:       osFS{},
+			searching:  true,
 			searchTerm: "bc",
 			allEntries: []core.Entry{{Name: tc.name, Path: tc.name}},
+			width:      80,
+			height:     24,
 		}
 		m.styles.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
 		m.filterEntries()
 		if len(m.entries) != 1 {
 			t.Fatalf("expected %q to match, got %+v", tc.name, m.entries)
 		}
-		e := m.entries[0]
-		if got := ansi.Strip(m.renderEntry(e, false, false, 80, m.matchIdx[e.Path])); !strings.Contains(got, tc.want) {
-			t.Errorf("renderEntry(%q) = %q, want it to contain %q", tc.name, got, tc.want)
+		if got := ansi.Strip(m.View()); !strings.Contains(got, tc.want) {
+			t.Errorf("view of %q = %q, want it to contain %q", tc.name, got, tc.want)
 		}
 	}
 }
