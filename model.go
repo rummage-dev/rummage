@@ -67,8 +67,10 @@ type Model struct {
 	statusMsg    string
 	hiddenForced bool
 
-	previewPath  string
-	previewLines []string
+	previewPath    string
+	previewText    string
+	previewLoading bool
+	previewLines   []string
 
 	width  int
 	height int
@@ -244,8 +246,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-		m.refreshPreview()
-		return m, nil
+		return m, m.resizePreview()
 
 	case dirReadMsg:
 		if msg.err != nil {
@@ -272,7 +273,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.returnTo = ""
 		}
-		m.refreshPreview()
+		return m, m.loadPreview()
+
+	case previewMsg:
+		if msg.path != m.previewPath {
+			return m, nil
+		}
+		m.previewText = msg.text
+		m.previewLoading = false
+		m.clipPreview()
 		return m, nil
 
 	case tea.KeyMsg:
@@ -285,7 +294,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Refresh the preview only when the selection changed and no directory
 		// read is pending (a pending read refreshes via dirReadMsg instead).
 		if cmd == nil && nm.currentPath() != prev {
-			nm.refreshPreview()
+			cmd = nm.loadPreview()
 		}
 		return nm, cmd
 	}

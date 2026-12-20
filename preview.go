@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -44,35 +45,74 @@ func (m Model) layout() (listW, prevW, prevH int) {
 	return m.width - prevW - overhead, prevW, m.visibleRows()
 }
 
-// refreshPreview recomputes the cached preview for the highlighted entry. It is
-// called whenever the selection, directory, or terminal size changes.
-func (m *Model) refreshPreview() {
+// previewPlaceholder fills the preview pane while its content is loading.
+const previewPlaceholder = "Loading…"
+
+// previewMsg carries the preview text built in the background for path.
+type previewMsg struct {
+	path string
+	text string
+}
+
+// loadPreview shows the placeholder for the highlighted entry and returns a
+// command that builds its preview off the event loop. It is called whenever
+// the selection or directory changes.
+func (m *Model) loadPreview() tea.Cmd {
 	m.previewPath = ""
+	m.previewText = ""
+	m.previewLoading = false
 	m.previewLines = nil
 
 	if !m.options.Preview {
-		return
+		return nil
 	}
 	_, prevW, prevH := m.layout()
 	if prevW <= 0 || prevH <= 0 {
-		return
+		return nil
 	}
 	if m.cursor < 0 || m.cursor >= len(m.entries) {
-		return
+		return nil
 	}
 
 	e := m.entries[m.cursor]
 	m.previewPath = e.Path
+	m.previewLoading = true
+	m.previewLines = clipLines(previewPlaceholder, prevW, prevH)
 
-	var text string
-	if m.options.PreviewFunc != nil {
-		// A custom PreviewFunc is trusted caller code and may emit its own ANSI
-		// styling, so its output is not sanitized. The built-in preview reads
-		// untrusted file contents and must be, preserving the line/tab structure
-		// that clipLines relies on.
-		text = m.options.PreviewFunc(e, prevW, prevH)
-	} else {
-		text = sanitizeControl(m.buildPreview(e, prevW, prevH), '\n', '\t')
+	pm := *m
+	return func() tea.Msg {
+		var text string
+		if pm.options.PreviewFunc != nil {
+			// A custom PreviewFunc is trusted caller code and may emit its own ANSI
+			// styling, so its output is not sanitized. The built-in preview reads
+			// untrusted file contents and must be, preserving the line/tab structure
+			// that clipLines relies on.
+			text = pm.options.PreviewFunc(e, prevW, prevH)
+		} else {
+			text = sanitizeControl(pm.buildPreview(e, prevW, prevH), '\n', '\t')
+		}
+		return previewMsg{path: e.Path, text: text}
+	}
+}
+
+// resizePreview re-clips the cached preview to the current pane size without
+// rebuilding it. It loads the preview only when the cache does not belong to
+// the highlighted entry, e.g. when the pane first becomes visible.
+func (m *Model) resizePreview() tea.Cmd {
+	if m.previewPath == "" || m.previewPath != m.currentPath() {
+		return m.loadPreview()
+	}
+	m.clipPreview()
+	return nil
+}
+
+// clipPreview fits the cached preview text, or the placeholder while it is
+// loading, to the pane.
+func (m *Model) clipPreview() {
+	_, prevW, prevH := m.layout()
+	text := m.previewText
+	if m.previewLoading {
+		text = previewPlaceholder
 	}
 	m.previewLines = clipLines(text, prevW, prevH)
 }

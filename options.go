@@ -103,6 +103,11 @@ type Option func(*Options)
 // the preview text (which may span multiple lines). The returned text is
 // clipped to the pane's dimensions.
 //
+// It runs in a tea.Cmd rather than in Update, so slow I/O does not block the
+// picker, and calls for successive entries may overlap: it must be safe for
+// concurrent use. Resizing the terminal re-clips the last result instead of
+// calling it again.
+//
 // Unlike the built-in preview, the returned text is written to the terminal
 // unmodified so it can carry its own styling. File names and file contents are
 // untrusted and may contain escape sequences: pass them through SanitizeText
