@@ -130,6 +130,47 @@ func TestWithExpandSymlinks(t *testing.T) {
 	}
 }
 
+func TestWithEmbedded(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithEmbedded(true)(&opts)
+	if !opts.Embedded {
+		t.Error("expected Embedded to be true")
+	}
+	finder.WithEmbedded(false)(&opts)
+	if opts.Embedded {
+		t.Error("expected Embedded to be false")
+	}
+}
+
+func TestWithPreview(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithPreview(true)(&opts)
+	if !opts.Preview {
+		t.Error("expected Preview to be true")
+	}
+	finder.WithPreview(false)(&opts)
+	if opts.Preview {
+		t.Error("expected Preview to be false")
+	}
+}
+
+func TestWithPreviewFunc(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithPreviewFunc(func(finder.FileEntry, int, int) string { return "x" })(&opts)
+	if opts.PreviewFunc == nil {
+		t.Error("expected PreviewFunc to be set")
+	}
+	if !opts.Preview {
+		t.Error("expected WithPreviewFunc to enable the preview pane")
+	}
+
+	opts = finder.DefaultOptions()
+	finder.WithPreviewFunc(nil)(&opts)
+	if opts.PreviewFunc != nil || !opts.Preview {
+		t.Errorf("WithPreviewFunc(nil): PreviewFunc set=%v, Preview=%v; want unset and enabled", opts.PreviewFunc != nil, opts.Preview)
+	}
+}
+
 func TestWithKeyMapOption(t *testing.T) {
 	km := finder.DefaultKeyMap()
 	opts := finder.DefaultOptions()

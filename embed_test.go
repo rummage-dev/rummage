@@ -182,3 +182,24 @@ func TestNewTitleFollowsMode(t *testing.T) {
 		t.Errorf("explicit WithTitle was overridden: title line %q", title)
 	}
 }
+
+func TestWithEmbeddedOnNewModel(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "target.txt", "data")
+
+	opts := finder.DefaultOptions()
+	opts.StartDir = dir
+	finder.WithEmbedded(true)(&opts)
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	done, ok := drainDone(t, cmd)
+	if !ok {
+		t.Fatal("expected a DoneMsg from a NewModel built with WithEmbedded(true)")
+	}
+	if done.State != finder.StateSelected {
+		t.Errorf("expected DoneMsg.State StateSelected, got %v", done.State)
+	}
+}
