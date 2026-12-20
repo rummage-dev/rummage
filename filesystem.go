@@ -171,13 +171,14 @@ func CreateDir(dir, name string) error {
 }
 
 // DeletePath removes a file or directory (and all contents) at the given path.
-// Refuses to delete filesystem roots or paths that resolve to /.
+// Refuses to delete filesystem roots (/, a drive root such as C:\, or a UNC
+// share root) and the user's home directory.
 func DeletePath(p string) error {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return fmt.Errorf("cannot resolve path: %w", err)
 	}
-	if abs == "/" {
+	if isFilesystemRoot(abs) {
 		return errors.New("refusing to delete filesystem root")
 	}
 	home, _ := os.UserHomeDir()
@@ -185,6 +186,18 @@ func DeletePath(p string) error {
 		return errors.New("refusing to delete home directory")
 	}
 	return os.RemoveAll(abs)
+}
+
+// isFilesystemRoot reports whether the absolute path abs is a root: nothing but
+// separators follows its volume name. On Windows this covers drive roots and
+// UNC share roots. Before Go 1.27, VolumeName(`\\?\UNC\host\share`) is only
+// `\\?\UNC`, so that prefix is rewritten to the plain `\\host\share` form first.
+func isFilesystemRoot(abs string) bool {
+	if len(abs) >= 8 && strings.EqualFold(abs[:8], `\\?\UNC\`) {
+		abs = `\\` + abs[8:]
+	}
+	rest := abs[len(filepath.VolumeName(abs)):]
+	return strings.TrimLeft(filepath.ToSlash(rest), "/") == ""
 }
 
 // validateName checks that a file or directory name is safe.
