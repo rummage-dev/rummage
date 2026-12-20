@@ -38,15 +38,20 @@ make build                                  # builds every example into bin/
 Run the same checks CI runs before you open a pull request:
 
 ```sh
-gofmt -l .                  # must print nothing; `make fmt` fixes formatting
-go vet ./...                # or `make vet`
-golangci-lint run ./...     # or `make lint`; configured in .golangci.yml
-go test -race -count=1 ./...
+make ci
 ```
 
-`make test` runs the tests without `-race`, so run the race-enabled command
-directly as well. The race detector needs cgo and a C toolchain on Linux and
-Windows; that applies only to the test run, not to the library. `make cover`
+That runs, in order:
+
+```sh
+gofmt -l .                    # must print nothing; `make fmt` fixes formatting
+go vet ./...                  # `make vet`
+golangci-lint run ./...       # `make lint`; configured in .golangci.yml
+go test -race -count=1 ./...  # `make test`
+```
+
+The race detector needs cgo and a C toolchain on Linux and Windows; that
+applies only to the test run, not to the library. `make cover`
 writes an HTML coverage report to `bin/coverage.html`.
 
 CI runs the tests on Linux, macOS and Windows. Keep code portable: use

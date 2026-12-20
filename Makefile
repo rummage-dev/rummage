@@ -1,4 +1,4 @@
-.PHONY: build test clean run lint fmt vet build-all demos
+.PHONY: build test clean run lint fmt fmt-check vet ci build-all demos
 
 # Output directory
 BIN_DIR := bin
@@ -54,7 +54,7 @@ build-freebsd-arm64:
 
 # Run all tests
 test:
-	go test -v -count=1 ./...
+	go test -race -count=1 ./...
 
 # Run tests with coverage
 cover:
@@ -71,6 +71,10 @@ run: build
 fmt:
 	gofmt -w .
 
+# Fail if any file needs gofmt
+fmt-check:
+	@out=$$(gofmt -l .); [ -z "$$out" ] || { echo "$$out"; exit 1; }
+
 # Vet code
 vet:
 	go vet ./...
@@ -78,6 +82,9 @@ vet:
 # Lint (requires golangci-lint)
 lint:
 	golangci-lint run ./...
+
+# Same checks as CI
+ci: fmt-check vet lint test
 
 # Regenerate the README demo GIFs (and PNG stills) with VHS.
 # Requires vhs (https://github.com/charmbracelet/vhs), which needs ffmpeg + ttyd.
