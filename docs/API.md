@@ -239,7 +239,6 @@ All visual styles are overridable via `lipgloss.Style` values from `charm.land/l
 | `Preview` | Preview pane text |
 | `PreviewBorder` | Preview pane border and padding |
 | `Match` | Fuzzy-matched characters while searching |
-| `Permission`, `Border` | Defined in `DefaultStyles` but not currently rendered; setting them has no effect |
 
 ### `PreviewFunc`
 
