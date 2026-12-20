@@ -629,6 +629,35 @@ func TestMultiSelectSelectionCount(t *testing.T) {
 	}
 }
 
+func TestMultiSelectSelectedPathIsDeterministic(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"} {
+		createFile(t, dir, name, "")
+	}
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeMultiple
+	opts.StartDir = dir
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(finder.Model)
+
+	paths := m.SelectedPaths()
+	if len(paths) != 5 {
+		t.Fatalf("expected 5 selected paths, got %v", paths)
+	}
+	for i := 0; i < 50; i++ {
+		if got := m.SelectedPath(); got != paths[0] {
+			t.Fatalf("SelectedPath() = %q on call %d, want first sorted path %q", got, i, paths[0])
+		}
+	}
+}
+
 func TestLongPathTruncation(t *testing.T) {
 	// Create a deeply nested path.
 	dir := t.TempDir()

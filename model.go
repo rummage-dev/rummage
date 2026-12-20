@@ -172,14 +172,15 @@ func (m Model) finish(s State) (tea.Model, tea.Cmd) {
 }
 
 // SelectedPath returns the single selected path after the picker closes.
-// Returns empty string if nothing was selected.
+// Returns empty string if nothing was selected. In ModeMultiple it returns the
+// first of SelectedPaths, i.e. the lowest path in sorted order.
 func (m Model) SelectedPath() string {
 	if m.state != StateSelected {
 		return ""
 	}
 	if m.options.Mode == ModeMultiple {
-		for p := range m.selected {
-			return p
+		if paths := m.SelectedPaths(); len(paths) > 0 {
+			return paths[0]
 		}
 		return ""
 	}
