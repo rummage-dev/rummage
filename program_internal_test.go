@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/rummage-dev/rummage/internal/core"
 )
 
 func TestProgramViewUsesAltScreen(t *testing.T) {
@@ -45,10 +46,13 @@ func TestProgramRunsCommands(t *testing.T) {
 		tea.WithOutput(io.Discard),
 		tea.WithWindowSize(120, 40),
 		tea.WithFilter(func(cur tea.Model, msg tea.Msg) tea.Msg {
-			// Select once the latest preview arrives; the key is processed
-			// after this message.
-			if pm, ok := msg.(previewMsg); ok && pm.seq == cur.(program).m.previewSeq {
-				once.Do(func() { go p.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) })
+			// Select once the latest preview arrives (an older one is dropped
+			// and leaves the body unshown); the key is processed after this
+			// message.
+			if pm, ok := msg.(core.PreviewLoaded); ok {
+				if next, _ := cur.(program).m.Update(pm); strings.Contains(next.View(), "PREVIEW_BODY") {
+					once.Do(func() { go p.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) })
+				}
 			}
 			return msg
 		}),
@@ -62,7 +66,7 @@ func TestProgramRunsCommands(t *testing.T) {
 	if got := fm.SelectedPaths(); len(got) != 1 || got[0] != "a.txt" {
 		t.Errorf("SelectedPaths = %v, want [a.txt]", got)
 	}
-	if !strings.Contains(fm.previewText.String(), "PREVIEW_BODY") {
-		t.Errorf("preview text %q was not delivered to the model", fm.previewText)
+	if p := fm.core.Frame().Preview; p == nil || !strings.Contains(p.Text.String(), "PREVIEW_BODY") {
+		t.Errorf("preview %+v was not delivered to the model", p)
 	}
 }

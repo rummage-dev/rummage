@@ -170,3 +170,12 @@ func formatInt(n int64) string {
 	}
 	return string(buf[i:])
 }
+
+// LoadDir performs a ReadDir effect.
+func LoadDir(fsys FileSystem, r ReadDir) DirRead {
+	raw, err := fsys.ReadDir(r.Dir)
+	if err != nil {
+		return DirRead{Dir: r.Dir, Err: err}
+	}
+	return DirRead{Dir: r.Dir, Entries: BuildEntries(fsys, r.Dir, raw, r.ShowHidden, r.Filters, r.Extensions)}
+}

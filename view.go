@@ -14,7 +14,7 @@ func (m Model) View() string {
 	if m.quitting {
 		return ""
 	}
-	return m.render(m.frame())
+	return m.render(m.core.Frame())
 }
 
 // render styles and lays out a frame.
@@ -229,85 +229,22 @@ func highlight(s string, match []int, base, hl lipgloss.Style) string {
 	return b.String()
 }
 
+// helpSep separates the items on a line of the help bar.
+const helpSep = " | "
+
 func (m Model) renderHelp(lines [][]core.HelpItem) string {
-	sep := m.styles.HelpSep.Render(" | ")
+	sep := m.styles.HelpSep.Render(helpSep)
 	out := make([]string, len(lines))
 	for i, line := range lines {
 		items := make([]string, len(line))
 		for j, it := range line {
-			items[j] = m.renderHelpItem(it)
+			items[j] = renderHelpItem(m.styles, it)
 		}
 		out[i] = strings.Join(items, sep)
 	}
 	return strings.Join(out, "\n")
 }
 
-func (m Model) renderHelpItem(it core.HelpItem) string {
-	return m.styles.HelpKey.Render(it.Key) + " " + m.styles.HelpDesc.Render(it.Desc)
-}
-
-// helpLines builds the help bar, wrapped to the terminal width. visibleRows
-// uses its length to size the file list so the view never overflows the
-// terminal when the help bar wraps.
-func (m Model) helpLines() [][]core.HelpItem {
-	var items []core.HelpItem
-
-	switch m.options.Mode {
-	case ModeFile:
-		items = append(items,
-			core.HelpItem{Key: m.keys.Select.Help().Key, Desc: "open/select"},
-		)
-	case ModeFolder:
-		items = append(items,
-			core.HelpItem{Key: m.keys.Select.Help().Key, Desc: "select dir"},
-			core.HelpItem{Key: m.keys.Navigate.Help().Key, Desc: "open dir"},
-			core.HelpItem{Key: m.keys.SelectDir.Help().Key, Desc: "select here"},
-		)
-	case ModeAny:
-		items = append(items,
-			core.HelpItem{Key: m.keys.Select.Help().Key, Desc: "open/select"},
-			core.HelpItem{Key: m.keys.Toggle.Help().Key, Desc: "select item"},
-			core.HelpItem{Key: m.keys.SelectDir.Help().Key, Desc: "select here"},
-		)
-	case ModeMultiple:
-		items = append(items,
-			core.HelpItem{Key: m.keys.Toggle.Help().Key, Desc: "toggle"},
-			core.HelpItem{Key: m.keys.ToggleAll.Help().Key, Desc: "toggle all"},
-			core.HelpItem{Key: m.keys.Navigate.Help().Key, Desc: "open dir"},
-			core.HelpItem{Key: m.keys.Select.Help().Key, Desc: "confirm"},
-		)
-	}
-
-	items = append(items,
-		core.HelpItem{Key: m.keys.Back.Help().Key, Desc: m.keys.Back.Help().Desc},
-		core.HelpItem{Key: m.keys.Search.Help().Key, Desc: m.keys.Search.Help().Desc},
-	)
-	if !m.hiddenForced {
-		items = append(items,
-			core.HelpItem{Key: m.keys.Hidden.Help().Key, Desc: m.keys.Hidden.Help().Desc},
-		)
-	}
-
-	if m.options.Interactive {
-		if m.options.Mode != ModeFolder {
-			items = append(items,
-				core.HelpItem{Key: m.keys.NewFile.Help().Key, Desc: m.keys.NewFile.Help().Desc},
-				core.HelpItem{Key: m.keys.NewFolder.Help().Key, Desc: m.keys.NewFolder.Help().Desc},
-			)
-		} else {
-			items = append(items,
-				core.HelpItem{Key: m.keys.NewFile.Help().Key + "/" + m.keys.NewFolder.Help().Key, Desc: m.keys.NewFolder.Help().Desc},
-			)
-		}
-		items = append(items,
-			core.HelpItem{Key: m.keys.Delete.Help().Key, Desc: m.keys.Delete.Help().Desc},
-		)
-	}
-
-	items = append(items,
-		core.HelpItem{Key: m.keys.Cancel.Help().Key, Desc: "quit"},
-	)
-
-	itemWidth := func(it core.HelpItem) int { return lipgloss.Width(m.renderHelpItem(it)) }
-	return core.WrapHelp(items, m.width, itemWidth, lipgloss.Width(m.styles.HelpSep.Render(" | ")))
+func renderHelpItem(s Styles, it core.HelpItem) string {
+	return s.HelpKey.Render(it.Key) + " " + s.HelpDesc.Render(it.Desc)
 }

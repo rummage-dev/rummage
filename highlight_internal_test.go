@@ -3,26 +3,13 @@ package finder
 import (
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rummage-dev/rummage/internal/core"
 )
-
-// TestFilterEntriesClearsMatchIdx verifies the match map is reset for the
-// substring path and the empty-term path.
-func TestFilterEntriesClearsMatchIdx(t *testing.T) {
-	m := &Model{
-		options:    Options{FuzzySearch: false},
-		searchTerm: "al",
-		matchIdx:   map[string][]int{"stale": {0}},
-		allEntries: []core.Entry{{Name: "alpha.go", Path: "alpha.go"}},
-	}
-	m.filterEntries()
-	if m.matchIdx != nil {
-		t.Errorf("expected matchIdx cleared in substring mode, got %v", m.matchIdx)
-	}
-}
 
 // TestHighlightPreservesText guards the offset math: with the styling
 // stripped, the output must equal the input with no dropped, duplicated, or
@@ -61,21 +48,15 @@ func TestHighlightAlignedAfterSanitizedRune(t *testing.T) {
 		{"a\x9bbc.txt", "a?BC.txt"},
 	}
 	for _, tc := range cases {
-		m := &Model{
-			options:    Options{FuzzySearch: true},
-			keys:       DefaultKeyMap(),
-			styles:     DefaultStyles(),
-			fsys:       osFS{},
-			searching:  true,
-			searchTerm: "bc",
-			allEntries: []core.Entry{{Name: tc.name, Path: tc.name}},
-			width:      80,
-			height:     24,
-		}
-		m.styles.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
-		m.filterEntries()
-		if len(m.entries) != 1 {
-			t.Fatalf("expected %q to match, got %+v", tc.name, m.entries)
+		styles := DefaultStyles()
+		styles.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
+		opts := DefaultOptions()
+		WithFS(fstest.MapFS{tc.name: {}})(&opts)
+		WithStyles(styles)(&opts)
+		m := NewModel(opts)
+		m, _ = m.Update(m.Init()())
+		for _, k := range []string{"/", "b", "c"} {
+			m, _ = m.Update(tea.KeyPressMsg{Code: rune(k[0]), Text: k})
 		}
 		if got := ansi.Strip(m.View()); !strings.Contains(got, tc.want) {
 			t.Errorf("view of %q = %q, want it to contain %q", tc.name, got, tc.want)
