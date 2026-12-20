@@ -1,0 +1,66 @@
+name: toolchain
+
+on:
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check toolchain
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open an issue if a newer Go patch release is out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # go mod tidy drops the toolchain line when it matches the go line.
+          current=$(awk '$1 == "toolchain" { print $2 }' go.mod)
+          if [ -z "$current" ]; then
+            current=go$(awk '$1 == "go" { print $2 }' go.mod)
+          fi
+          minor=$(echo "$current" | cut -d. -f1-2)
+
+          releases=$(curl -fsSL --retry 3 'https://go.dev/dl/?mode=json')
+          latest=$(echo "$releases" | jq -r --arg p "$minor." '[.[].version | select(startswith($p))][0] // empty')
+
+          if [ -z "$latest" ]; then
+            supported=$(echo "$releases" | jq -r '[.[].version] | join(", ")')
+            title="Go ${minor#go} is no longer a supported release"
+            body="go.mod uses toolchain \`$current\`, but go.dev no longer lists Go ${minor#go} as supported, so it gets no security fixes. Supported releases: $supported."
+          elif [ "$latest" != "$current" ] && [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -n1)" = "$latest" ]; then
+            title="Update Go toolchain to $latest"
+            body="go.mod selects $current, and $latest is out. Release builds and the govulncheck job use the toolchain line, so they miss its fixes until it is bumped.
+
+          Release notes: https://go.dev/doc/devel/release#$latest
+
+          \`\`\`sh
+          go mod edit -toolchain=$latest
+          \`\`\`"
+          else
+            echo "$current is the latest Go ${minor#go} release."
+            exit 0
+          fi
+
+          existing=$(gh issue list --state all --search "\"$title\" in:title" --json title --jq '.[].title')
+          if grep -Fxq "$title" <<<"$existing"; then
+            echo "Issue already exists: $title"
+            exit 0
+          fi
+          gh issue create --title "$title" --body "$body"
