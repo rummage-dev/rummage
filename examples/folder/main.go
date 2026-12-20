@@ -20,5 +20,5 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("Selected directory:", dir)
+	fmt.Println("Selected directory:", finder.SanitizeText(dir))
 }

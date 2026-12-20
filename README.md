@@ -64,7 +64,7 @@ See [`docs/POSITIONING.md`](docs/POSITIONING.md) for the full landscape analysis
 - **Hidden file support**: toggle at runtime, or force-show with distinct dim styling
 - **Symlink expansion**: optionally resolve symlinks to real paths
 - **Pluggable filesystem**: browse any `io/fs.FS` (e.g. `embed.FS`, `fstest.MapFS`) via `WithFS` — defaults to the host OS
-- **Preview pane**: optional side pane (`WithPreview`) showing a file's head, a directory's listing, or metadata; customizable via `WithPreviewFunc`
+- **Preview pane**: optional side pane (`WithPreview`) showing a file's head, a directory's listing, or metadata; customizable via `WithPreviewFunc`, whose output is written to the terminal unmodified, so sanitize names and file contents with `SanitizeText`
 - **Standalone or embeddable**: one-line `PickFile()` etc., or embed the picker as a Bubble Tea sub-model with `New` (reports completion via `DoneMsg`)
 - **Smart truncation**: long paths and filenames are truncated with `…` to fit the terminal
 - **Fully customizable**: override any keybinding or visual style
@@ -289,7 +289,7 @@ go run ./examples/basic -expand -dir ~/symlink
 
 ## Requirements
 
-- Go 1.25+
+- Go 1.26+
 - A terminal with ANSI escape code support (virtually all modern terminals)
 
 ## Acknowledgments

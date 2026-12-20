@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -188,27 +189,42 @@ func truncateTail(s string, width int) string {
 // sanitizeControl defuses terminal escape/control-sequence injection from
 // untrusted input (filenames and file contents are attacker-controlled when the
 // picker browses directories the user did not author). It replaces every
-// control character — C0 (0x00–0x1F), DEL (0x7F), and C1 (0x80–0x9F), which
-// unicode.IsControl covers — with '?'. The replacement is single-byte, so for
-// legitimate names (which contain no control characters) this is a no-op and
-// byte offsets used elsewhere, e.g. fuzzy-match highlighting, stay aligned.
+// control character — C0 (0x00–0x1F), DEL (0x7F), and C1 (U+0080–U+009F), which
+// unicode.IsControl covers — with '?'. Each byte that is not valid UTF-8 is
+// replaced with '?' too: a raw 0x9B decodes as U+FFFD, not as a control rune,
+// yet 8-bit terminals read it as CSI. Legitimate names (valid UTF-8 with no
+// control characters) are returned unchanged. Every replacement is exactly one
+// rune, so the output has as many runes as the input decodes to; highlightName
+// relies on this to map match offsets.
 //
 // Runes listed in keep are passed through unchanged; callers preserve '\n' and
 // '\t' for multi-line preview text, which clipLines handles separately.
 func sanitizeControl(s string, keep ...rune) string {
-	if !strings.ContainsFunc(s, func(r rune) bool { return isUnsafeRune(r, keep) }) {
+	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return isUnsafeRune(r, keep) }) {
 		return s // fast path: the common case has nothing to sanitize
 	}
 	var b strings.Builder
 	b.Grow(len(s))
-	for _, r := range s {
-		if isUnsafeRune(r, keep) {
+	for len(s) > 0 {
+		r, size := utf8.DecodeRuneInString(s)
+		if r == utf8.RuneError && size == 1 || isUnsafeRune(r, keep) {
 			b.WriteByte('?')
 		} else {
-			b.WriteRune(r)
+			b.WriteString(s[:size])
 		}
+		s = s[size:]
 	}
 	return b.String()
+}
+
+// SanitizeText replaces control characters (C0, DEL and C1) and bytes that are
+// not valid UTF-8 in s with '?', so untrusted text such as a file name or file
+// contents cannot inject terminal escape sequences. Runes listed in keep pass
+// through unchanged; a PreviewFunc returning multi-line text keeps '\n' and
+// '\t'. The picker already does this for everything it renders except
+// PreviewFunc output.
+func SanitizeText(s string, keep ...rune) string {
+	return sanitizeControl(s, keep...)
 }
 
 func isUnsafeRune(r rune, keep []rune) bool {
@@ -279,7 +295,7 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 
 	var name string
 	if len(matched) > 0 && !isSelected {
-		name = highlightName(displayName, baseStyle, m.styles.Match, matched)
+		name = highlightName(displayName, e.Name, baseStyle, m.styles.Match, matched)
 	} else {
 		name = baseStyle.Render(displayName)
 	}
@@ -294,22 +310,34 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 	return prefix + marker + name + "  " + size
 }
 
-// highlightName renders s with matched characters in the match style and the
-// rest in the base style. matched holds byte offsets into the original name (as
-// returned by the fuzzy matcher); offsets beyond the displayed (possibly
-// truncated) name are simply never reached.
-func highlightName(s string, base, match lipgloss.Style, matched []int) string {
-	set := make(map[int]bool, len(matched))
+// highlightName renders s, the sanitized and possibly truncated display form of
+// name, with matched characters in the match style and the rest in the base
+// style. matched holds byte offsets into name (as returned by the fuzzy
+// matcher). Sanitizing can shorten a rune (U+0085 becomes '?'), so the offsets
+// are mapped by rune position, which sanitizeControl preserves; offsets beyond
+// the displayed name are simply never reached.
+func highlightName(s, name string, base, match lipgloss.Style, matched []int) string {
+	offsets := make(map[int]bool, len(matched))
 	for _, i := range matched {
-		set[i] = true
+		offsets[i] = true
+	}
+	hit := make(map[int]bool, len(matched))
+	n := 0
+	for i := range name {
+		if offsets[i] {
+			hit[n] = true
+		}
+		n++
 	}
 	var b strings.Builder
-	for bytePos, r := range s {
-		if set[bytePos] {
+	n = 0
+	for _, r := range s {
+		if hit[n] {
 			b.WriteString(match.Render(string(r)))
 		} else {
 			b.WriteString(base.Render(string(r)))
 		}
+		n++
 	}
 	return b.String()
 }
