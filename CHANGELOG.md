@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-20
+
+### Security
+
+- **`DeletePath` could remove a Windows drive root.** The root check compared
+  the resolved path against `/` only. On Windows, `filepath.Abs("/")` resolves
+  to the root of the current drive, so `DeletePath("/")` or `DeletePath("\\")`
+  passed the check and called `os.RemoveAll` on the whole drive. It now refuses
+  any path without a parent: `/`, drive roots such as `C:\`, and UNC share
+  roots. The interactive picker could not reach this, but the test suite's own
+  `TestDeletePathRefusesRoot` did: do not run the test suite of v0.3.2 or
+  earlier on Windows.
+
+### Changed
+
+- Dependency updates: `charmbracelet/bubbles` v1.0.1, `bubbletea` v1.3.11,
+  `lipgloss` v1.1.1.
+- CI actions bumped: `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0,
+  `codecov/codecov-action` v7.1.1, `goreleaser-action` v7.3.0.
+
 ## [0.3.2] - 2026-09-27
 
 ### Security
@@ -132,7 +152,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/rummage-dev/rummage/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/rummage-dev/rummage/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/rummage-dev/rummage/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/rummage-dev/rummage/compare/v0.2.0...v0.3.0
