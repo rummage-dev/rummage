@@ -60,7 +60,7 @@ See [`docs/POSITIONING.md`](docs/POSITIONING.md) for the full landscape analysis
 - **Four picker modes**: single file, single folder, any (file or folder), and multi-select
 - **Fuzzy search filtering**: press `/` to filter entries in real time, ranked best-match-first with matched characters highlighted (opt out with `WithFuzzySearch(false)` for plain substring matching)
 - **Interactive mode**: create files/folders and delete entries without leaving the picker
-- **Glob-based file filtering** (`*.go`, `*.txt`, etc.)
+- **Glob-based file filtering** (`*.go`, `*.txt`, etc.), plus case-insensitive extension filtering with `WithExtensions`
 - **Hidden file support**: toggle at runtime, or force-show with distinct dim styling
 - **Symlink expansion**: optionally resolve symlinks to real paths
 - **Pluggable filesystem**: browse any `io/fs.FS` (e.g. `embed.FS`, `fstest.MapFS`) via `WithFS` — defaults to the host OS
@@ -208,7 +208,7 @@ See [`examples/embedded`](examples/embedded) for a complete program.
 
 | Key | Action | Modes |
 |---|---|---|
-| `enter` | Select file / open directory | All modes |
+| `enter` | Select file / open directory (Folder: select directory; Multi-select: confirm on a file) | All modes |
 | `space` / `tab` | Toggle selection / select item | Multi-select, Any |
 | `ctrl+a` | Toggle all selections | Multi-select |
 | `s` | Select current directory | Folder, Any |
@@ -218,8 +218,8 @@ See [`examples/embedded`](examples/embedded) for a complete program.
 | Key | Action |
 |---|---|
 | `/` | Search / filter entries (live) |
-| `.` | Toggle hidden files |
-| `n` | New file (interactive mode) |
+| `.` | Toggle hidden files (unavailable when forced on with `WithHidden(true)`) |
+| `n` | New file (interactive mode; a folder in Folder mode) |
 | `N` | New folder (interactive mode) |
 | `d` / `delete` | Delete entry (interactive mode) |
 | `q` / `ctrl+c` | Cancel and exit |
@@ -280,6 +280,7 @@ go run ./examples/basic -hidden
 go run ./examples/basic -interactive
 go run ./examples/basic -dir /tmp
 go run ./examples/basic -expand -dir ~/symlink
+go run ./examples/basic -preview
 ```
 
 ## Documentation
