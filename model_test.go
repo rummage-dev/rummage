@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -1033,6 +1035,36 @@ func TestCustomStyles(t *testing.T) {
 	view := m.View()
 	if view == "" {
 		t.Error("expected non-empty view with custom styles")
+	}
+}
+
+func TestHelpBarMeasuresDisplayWidth(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "file.txt", "")
+
+	km := finder.DefaultKeyMap()
+	km.Select = key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎⏎⏎⏎⏎⏎", "select"))
+	help := strings.Join([]string{
+		km.Select.Help().Key + " open/select",
+		km.Back.Help().Key + " " + km.Back.Help().Desc,
+		km.Search.Help().Key + " " + km.Search.Help().Desc,
+		km.Hidden.Help().Key + " " + km.Hidden.Help().Desc,
+		km.Cancel.Help().Key + " quit",
+	}, " | ")
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeFile
+	opts.StartDir = dir
+	opts.KeyMap = &km
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: lipgloss.Width(help), Height: 24})
+	m = updated.(finder.Model)
+	updated, _ = m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	view := m.View()
+	if !strings.Contains(view, help) {
+		t.Errorf("help bar should fit on one %d-cell line:\n%s", lipgloss.Width(help), view)
 	}
 }
 

@@ -400,13 +400,13 @@ func (m Model) helpLines() []string {
 		maxWidth = 80
 	}
 
-	sepWidth := 3
+	sepWidth := lipgloss.Width(sep)
 	var lines []string
 	var currentLine string
 	currentWidth := 0
 
-	for i, item := range rendered {
-		visibleWidth := len(bindings[i].key) + 1 + len(bindings[i].desc)
+	for _, item := range rendered {
+		visibleWidth := lipgloss.Width(item)
 
 		needed := visibleWidth
 		if currentWidth > 0 {
