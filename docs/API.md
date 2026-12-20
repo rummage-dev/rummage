@@ -121,6 +121,8 @@ const (
 
 `DoneMsg` is only sent by embedded models. The standalone `Pick*` API ends its own program instead.
 
+Once a model is done, `Update` ignores key messages and directory reads that were still pending, so the result stays stable and `DoneMsg` is sent once even if the parent keeps forwarding messages. `tea.WindowSizeMsg` still applies.
+
 ## Options
 
 All option functions follow the functional options pattern.

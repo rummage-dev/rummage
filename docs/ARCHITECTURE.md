@@ -119,7 +119,7 @@ Writes go through the optional `WritableFileSystem` extension. `osFS` implements
 
 ### Standalone and Embedded Mode
 
-Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`.
+Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`. Once the state leaves browsing, `Update` drops key messages and late `dirReadMsg`s, so the result cannot change while a parent keeps forwarding messages; `tea.WindowSizeMsg` still applies.
 
 ### Preview Pane
 
