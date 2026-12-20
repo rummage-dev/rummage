@@ -153,7 +153,9 @@ func (m Model) State() State {
 }
 
 // Done reports whether the user has finished with the picker (either selected
-// or cancelled).
+// or cancelled). Once done, Update ignores key messages and pending directory
+// reads, so the result and DoneMsg do not change; window-size messages still
+// apply.
 func (m Model) Done() bool {
 	return m.state != StateBrowsing
 }
@@ -248,6 +250,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case dirReadMsg:
+		if m.Done() {
+			return m, nil
+		}
 		if msg.err != nil {
 			m.err = msg.err
 			m.entries = nil
@@ -276,6 +281,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.Done() {
+			return m, nil
+		}
 		prev := m.currentPath()
 		updated, cmd := m.handleKey(msg)
 		nm, ok := updated.(Model)
