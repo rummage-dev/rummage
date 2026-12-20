@@ -275,9 +275,10 @@ func passesFilters(name string, filters, extensions []string) bool {
 	return matchesAnyFilter(name, filters) || matchesAnyExtension(name, extensions)
 }
 
-// expandHome expands a leading ~ to the user's home directory.
+// expandHome expands a leading ~ or ~/ to the user's home directory. The
+// ~user form is left unchanged.
 func expandHome(p string) string {
-	if !strings.HasPrefix(p, "~") {
+	if !strings.HasPrefix(p, "~") || len(p) > 1 && !os.IsPathSeparator(p[1]) {
 		return p
 	}
 	home, err := os.UserHomeDir()

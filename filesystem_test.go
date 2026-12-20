@@ -115,6 +115,27 @@ func TestNormalizePath(t *testing.T) {
 	}
 }
 
+func TestNormalizePathTilde(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("cannot determine home directory")
+	}
+
+	if got := finder.NormalizePath("~"); got != filepath.Clean(home) {
+		t.Errorf("NormalizePath(~) = %q, want %q", got, filepath.Clean(home))
+	}
+
+	for _, in := range []string{"~bob/x", "~bob"} {
+		want, err := filepath.Abs(in)
+		if err != nil {
+			t.Fatalf("filepath.Abs(%q): %v", in, err)
+		}
+		if got := finder.NormalizePath(in); got != want {
+			t.Errorf("NormalizePath(%q) = %q, want %q (~user must not expand)", in, got, want)
+		}
+	}
+}
+
 func TestToWindowsPath(t *testing.T) {
 	tests := []struct {
 		input    string
