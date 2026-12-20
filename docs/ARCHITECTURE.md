@@ -2,7 +2,7 @@
 
 ## Overview
 
-rummage is a cross-platform, terminal-based file and folder picker built on the [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI framework. It provides a simple blocking API that spawns an interactive terminal UI and returns the user's selection.
+rummage is a cross-platform, terminal-based file and folder picker built on the [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI framework. It provides a simple blocking API that spawns an interactive terminal UI and returns the user's selection, and the same model can be embedded as a sub-model in a larger Bubble Tea program.
 
 ## Design Decisions
 
@@ -21,8 +21,8 @@ A TUI picker works identically everywhere a terminal exists.
 
 The picker follows the Elm architecture via Bubble Tea:
 
-1. **Model** (`model.go`) - Holds all state: current directory, file list, cursor position, selections, search term, input mode
-2. **Update** (`model.go`) - Receives a `tea.Msg` (keyboard input, directory-read result), processes it, returns new state and optional command
+1. **Model** (`model.go`) - Holds all state: current directory, file list, cursor position, selections, search term, input mode, cached preview, lifecycle state
+2. **Update** (`model.go`) - Receives a `tea.Msg` (keyboard input, window size, directory-read result), processes it, returns new state and optional command
 3. **View** (`view.go`) - Pure function that takes model state and renders it to a string for display
 
 The cycle is: user input produces a `tea.Msg`, `Update` returns new state, `View` renders the new state.
@@ -30,64 +30,75 @@ The cycle is: user input produces a `tea.Msg`, `Update` returns new state, `View
 ### File Layout
 
 ```
-finder.go         Public API (PickFile, PickFolder, PickAny, PickMultiple)
+doc.go            Package documentation (godoc overview)
+finder.go         Public API (PickFile, PickFolder, PickAny, PickMultiple, New)
 options.go        Configuration types and functional options
-model.go          Bubble Tea model, Init, Update logic
-view.go           Rendering / View function
+model.go          Bubble Tea model, Init, Update logic, lifecycle state
+view.go           Rendering / View function, sanitizeControl and SanitizeText
+preview.go        Preview pane layout, built-in preview, clipping
 keys.go           Keybinding definitions (fully overridable)
 styles.go         Lipgloss style definitions (fully overridable)
-filesystem.go     OS-agnostic file operations, path utilities
+filesystem.go     OS file operations, path utilities, filters
+filesystem_fs.go  FileSystem interface, OS and io/fs backends, entry building
 
-*_test.go         Tests (one per concern area, package finder_test)
+*_test.go         Tests (one per concern area; package finder_test,
+                  *_internal_test.go in package finder)
 
 examples/
   basic/          Full-featured demo with all flags
   folder/         Simple folder picker
   multi/          Multi-select with filters
+  extensions/     Case-insensitive extension filtering
   interactive/    Create/delete file management
   custom/         Custom keybindings and styles
+  preview/        Preview pane, built-in or custom PreviewFunc
+  embedded/       Picker as a sub-model of a parent program
 
 docs/
   API.md          Full API reference
   ARCHITECTURE.md This file
+  POSITIONING.md  Ecosystem comparison and roadmap
+  demo/           VHS tapes and recordings used in the README
 ```
 
 ### Separation of Concerns
 
 | Layer | Responsibility |
 |---|---|
-| `finder.go` | Public API surface. Constructs model, runs Bubble Tea program, extracts results |
-| `options.go` | Configuration. No logic, just data and option functions |
-| `model.go` | All state transitions. Keyboard handling, cursor movement, directory navigation, search filtering, interactive input |
-| `view.go` | Pure rendering. Takes model state, returns string. Handles truncation and layout |
+| `finder.go` | Public API surface. Constructs model, runs Bubble Tea program, extracts results; `New` for embedding |
+| `options.go` | Configuration. Data and option functions, with only light normalization (e.g. extensions) |
+| `model.go` | All state transitions. Keyboard handling, cursor movement, directory navigation, search filtering, interactive input, completion |
+| `view.go` | Pure rendering. Takes model state, returns string. Handles truncation, layout and sanitizing untrusted text |
+| `preview.go` | Preview pane: split layout, built-in preview text, clipping to the pane |
 | `keys.go` | Keybinding declarations only |
 | `styles.go` | Visual styling declarations only (includes hidden file styles) |
-| `filesystem.go` | All OS interaction. Directory reading, path conversion, WSL detection, file/dir creation and deletion |
+| `filesystem_fs.go` | The `FileSystem` abstraction the model reads through: the OS backend, the read-only `io/fs` adapter, and building sorted, filtered entries |
+| `filesystem.go` | OS helpers. Path conversion, WSL detection, glob and extension filters, file/dir creation and deletion |
 
 ### Key State Management
 
 | State | Purpose |
 |---|---|
+| `fsys` / `dir` | Active filesystem backend and the directory being browsed (in that backend's path space) |
 | `entries` / `allEntries` | Current (possibly filtered) file list / unfiltered backup during search |
 | `cursor` / `offset` | Current selection position and scroll viewport |
 | `selected` | Map of toggled paths (multi-select, persists across directories) |
 | `searching` / `searchTerm` | Live search mode and current filter text |
+| `matchIdx` | Fuzzy-matched byte offsets per entry path, used to highlight matches while searching |
 | `inputMode` / `inputText` | Interactive create/delete prompt state |
 | `returnTo` | Remembers child dir name when navigating back (cursor memory) |
+| `statusMsg` | One-line message such as "Deleted: x" or a create/delete error; cleared by the next browsing key or successful directory read |
 | `hiddenForced` | Tracks whether ShowHidden was set at construction (disables toggle) |
+| `previewPath` / `previewLines` | Cached, already clipped preview for the highlighted entry |
+| `state` / `standalone` | Lifecycle state (browsing, selected, cancelled) and whether finishing quits the program or emits `DoneMsg` |
+| `err` | Last directory-read error, shown as a banner in place of the list |
+| `width` / `height` | Terminal size, from `tea.WindowSizeMsg` |
 
 ### Async Directory Reading
 
-Directory reads are performed as Bubble Tea commands (async). This prevents the UI from blocking on slow filesystems (network drives, large directories).
+Directory reads are performed as Bubble Tea commands (async). This prevents the UI from blocking on slow filesystems (network drives, large directories). The command reads the raw entries through the active `FileSystem`, turns them into sorted, filtered `FileEntry` values (`buildEntries`: hidden files, glob filters and extensions), and returns them in a `dirReadMsg`. `Update` swaps in the new list, restores the cursor via `returnTo`, and refreshes the preview.
 
-```go
-func (m Model) readDir() tea.Cmd {
-    return func() tea.Msg {
-        entries, err := ReadDir(m.dir, m.options.ShowHidden, m.options.Filters)
-        return dirReadMsg{entries: entries, dir: m.dir, err: err}
-    }
-}
-```
+The preview, by contrast, is computed synchronously in `Update` whenever the highlighted entry, directory or terminal size changes.
 
 ### Mode Behavior Matrix
 
@@ -100,6 +111,28 @@ func (m Model) readDir() tea.Cmd {
 | `ctrl+a` | - | - | - | Toggle all |
 | `s` | - | Select current dir | Select current dir | - |
 
+### Pluggable Filesystem
+
+The model never touches `os` directly. It reads and navigates through the `FileSystem` interface (`filesystem_fs.go`), which owns both directory access and path manipulation (`Parent`, `Base`, `Join`, `Display`, `Root`), so every stored path is in that backend's path space. The default `osFS` passes straight through to the OS helpers in `filesystem.go`. `WithFS` wraps any `io/fs.FS` in `fsAdapter`, which works in slash-separated, root-relative paths with `.` as the root.
+
+Writes go through the optional `WritableFileSystem` extension. `osFS` implements it; `fsAdapter` does not, so on an `io/fs` backend the create/delete keys only show a read-only status message. For non-OS backends, `NewModel` disables symlink expansion and replaces an absolute start directory (such as the default working directory) with the backend's root.
+
+### Standalone and Embedded Mode
+
+Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`.
+
+### Preview Pane
+
+When enabled, `layout` splits the width between the list and the pane, giving the pane about two fifths and dropping it entirely on terminals narrower than 80 columns or when either column would get too small. `refreshPreview` builds the preview text (from the `PreviewFunc` if set, otherwise `buildPreview`: a metadata header, then a directory listing or the first 64 KiB of the file, with NUL bytes marking a binary file) and caches it clipped to the pane. `renderSplit` pins both columns to the same height so the footer does not jump as previews change length.
+
+### Sanitizing Untrusted Text
+
+File names and file contents are attacker-controlled, and raw control sequences reaching the terminal can rewrite the window title, move the cursor or set the clipboard (OSC 52). Every untrusted string must pass through `sanitizeControl` (`view.go`) before it is written to the output. It replaces C0, DEL and C1 control characters and invalid UTF-8 bytes with `?`, one rune per replaced rune, so match highlighting offsets stay aligned.
+
+It is applied to the breadcrumb, entry names, search and input text, the delete prompt, the status message, the built-in preview (keeping `\n` and `\t`) and the error banner. Errors need it too: filesystem errors embed the path, so the banner renders a file name. `validateName` additionally rejects control characters when creating entries.
+
+Output from a custom `PreviewFunc` is deliberately not sanitized, since it is caller code that may emit its own styling; the exported `SanitizeText` lets callers apply the same treatment to names and contents they include. `security_test.go` covers each render path, and a new one needs a case there.
+
 ### Display Features
 
 - **Path truncation**: Long directory paths in the header are truncated from the left with `…`
@@ -107,6 +140,8 @@ func (m Model) readDir() tea.Cmd {
 - **Hidden file styling**: Hidden entries (dotfiles) use dim italic styling when visible
 - **Selection count**: Multi-select mode shows "N selected" in the status bar
 - **Scroll indicator**: Shows position (e.g. "5/23") when entries exceed visible rows
+- **Match highlighting**: Fuzzy-matched characters use the `Match` style while searching
+- **Preview pane**: Optional right-hand pane beside the list
 - **Dynamic help bar**: Wraps keybinding hints based on terminal width, hides irrelevant bindings
 
 ## Platform Notes
