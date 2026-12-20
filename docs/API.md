@@ -186,6 +186,15 @@ err := finder.CreateDir("/path/to/dir", "newdir")
 err := finder.DeletePath("/path/to/target")
 ```
 
+### Sanitizing untrusted text
+
+```go
+// Replace control characters and invalid UTF-8 with '?' before writing a
+// file name or file contents to the terminal yourself
+safe := finder.SanitizeText(name)
+text := finder.SanitizeText(contents, '\n', '\t')  // keep line structure
+```
+
 ## Behavior Notes
 
 ### Hidden files with `-hidden`

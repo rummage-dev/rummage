@@ -31,6 +31,7 @@ func main() {
 	if *custom {
 		// A PreviewFunc receives the highlighted entry and the pane size, and
 		// returns the text to display. This one shows a small metadata card.
+		// The text reaches the terminal unmodified, so the name is sanitized.
 		opts = append(opts, finder.WithPreviewFunc(
 			func(e finder.FileEntry, width, height int) string {
 				kind := "file"
@@ -38,7 +39,7 @@ func main() {
 					kind = "directory"
 				}
 				return strings.Join([]string{
-					"Name: " + e.Name,
+					"Name: " + finder.SanitizeText(e.Name),
 					"Kind: " + kind,
 					"Size: " + finder.FormatSize(e.Size),
 					"Mode: " + e.Mode.String(),

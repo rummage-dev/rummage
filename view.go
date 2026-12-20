@@ -217,6 +217,16 @@ func sanitizeControl(s string, keep ...rune) string {
 	return b.String()
 }
 
+// SanitizeText replaces control characters (C0, DEL and C1) and bytes that are
+// not valid UTF-8 in s with '?', so untrusted text such as a file name or file
+// contents cannot inject terminal escape sequences. Runes listed in keep pass
+// through unchanged; a PreviewFunc returning multi-line text keeps '\n' and
+// '\t'. The picker already does this for everything it renders except
+// PreviewFunc output.
+func SanitizeText(s string, keep ...rune) string {
+	return sanitizeControl(s, keep...)
+}
+
 func isUnsafeRune(r rune, keep []rune) bool {
 	for _, k := range keep {
 		if r == k {

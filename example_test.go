@@ -122,13 +122,24 @@ func ExampleWithPreview() {
 }
 
 // Supply a custom preview renderer. The function receives the highlighted entry
-// and the pane dimensions, and returns the text to display.
+// and the pane dimensions, and returns the text to display. That text reaches
+// the terminal unmodified, so untrusted names go through SanitizeText.
 func ExampleWithPreviewFunc() {
 	_, _ = finder.PickFile(finder.WithPreviewFunc(
 		func(e finder.FileEntry, width, height int) string {
-			return fmt.Sprintf("%s\n%s", e.Name, finder.FormatSize(e.Size))
+			return fmt.Sprintf("%s\n%s", finder.SanitizeText(e.Name), finder.FormatSize(e.Size))
 		},
 	))
+}
+
+// Neutralize escape sequences in untrusted text before writing it to the
+// terminal yourself, keeping newlines where the text is multi-line.
+func ExampleSanitizeText() {
+	fmt.Println(finder.SanitizeText("evil\x1b]0;pwned\x07.txt"))
+	fmt.Printf("%q\n", finder.SanitizeText("line 1\x1b[2J\nline 2", '\n'))
+	// Output:
+	// evil?]0;pwned?.txt
+	// "line 1?[2J\nline 2"
 }
 
 // Override visual styles for directory entries.
