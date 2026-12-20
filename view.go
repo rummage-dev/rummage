@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// View implements tea.Model. It renders the full picker UI.
+// View renders the full picker UI as a string.
 func (m Model) View() string {
 	if m.quitting {
 		return ""

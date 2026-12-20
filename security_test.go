@@ -90,8 +90,8 @@ func TestViewSanitizesErrorBanner(t *testing.T) {
 	// banner before the error text.
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	updated, _ = updated.(finder.Model).Update(tea.WindowSizeMsg{Width: len(missing) + 80, Height: 40})
-	out := updated.(finder.Model).View()
+	updated, _ = updated.Update(tea.WindowSizeMsg{Width: len(missing) + 80, Height: 40})
+	out := updated.View()
 
 	if !strings.Contains(out, "Error:") {
 		t.Fatalf("expected the error banner to render, got:\n%q", out)
@@ -290,7 +290,7 @@ func TestViewSanitizesDeleteFlow(t *testing.T) {
 
 	// Render before the directory re-read, which clears the status line.
 	updated, _ := m.Update(runes("y"))
-	out = updated.(finder.Model).View()
+	out = updated.View()
 	if !strings.Contains(out, "Deleted: ") {
 		t.Fatalf("expected the Deleted status, got:\n%q", out)
 	}

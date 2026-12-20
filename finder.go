@@ -130,16 +130,34 @@ func defaultTitle(mode Mode) string {
 	}
 }
 
-func runPicker(opts Options) ([]string, error) {
-	m := NewModel(opts)
+// program adapts a Model to tea.Model so the Pick* functions can run it as
+// the whole program.
+type program struct {
+	m Model
+}
 
-	p := tea.NewProgram(m, tea.WithAltScreen())
+func (p program) Init() tea.Cmd {
+	return p.m.Init()
+}
+
+func (p program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	p.m, cmd = p.m.Update(msg)
+	return p, cmd
+}
+
+func (p program) View() string {
+	return p.m.View()
+}
+
+func runPicker(opts Options) ([]string, error) {
+	p := tea.NewProgram(program{m: NewModel(opts)}, tea.WithAltScreen())
 	finalModel, err := p.Run()
 	if err != nil {
 		return nil, fmt.Errorf("picker error: %w", err)
 	}
 
-	fm := finalModel.(Model)
+	fm := finalModel.(program).m
 	if fm.Err() != nil {
 		return nil, fm.Err()
 	}

@@ -21,7 +21,7 @@ func setupInteractiveModel(t *testing.T, dir string) finder.Model {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	return updated.(finder.Model)
+	return updated
 }
 
 func TestInteractiveCreateFile(t *testing.T) {
@@ -30,7 +30,7 @@ func TestInteractiveCreateFile(t *testing.T) {
 
 	// Press 'n' to start new file prompt.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// View should show the new file prompt.
 	view := m.View()
@@ -41,12 +41,12 @@ func TestInteractiveCreateFile(t *testing.T) {
 	// Type a file name.
 	for _, r := range "test.txt" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	// Press enter to create.
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Should have triggered a readDir.
 	if cmd == nil {
@@ -61,7 +61,7 @@ func TestInteractiveCreateFile(t *testing.T) {
 	// Complete the readDir.
 	msg := cmd()
 	updated, _ = m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// Cursor should be on the new file.
 	selected := m.SelectedPath()
@@ -79,7 +79,7 @@ func TestInteractiveCreateFolder(t *testing.T) {
 
 	// Press 'N' to start new folder prompt.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'N'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if !strings.Contains(view, "New folder:") {
@@ -89,7 +89,7 @@ func TestInteractiveCreateFolder(t *testing.T) {
 	// Type a folder name.
 	for _, r := range "mydir" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	// Press enter to create.
@@ -116,7 +116,7 @@ func TestInteractiveDeleteFile(t *testing.T) {
 
 	// Press 'd' to start delete confirmation.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if !strings.Contains(view, "Delete") || !strings.Contains(view, "(y/n)") {
@@ -145,7 +145,7 @@ func TestInteractiveDeleteFolder(t *testing.T) {
 	// Cursor should be on the directory (sorted first).
 	// Press 'd' then 'y'.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = updated.(finder.Model)
+	m = updated
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 
 	if cmd == nil {
@@ -165,7 +165,7 @@ func TestInteractiveDeleteCancelled(t *testing.T) {
 
 	// Press 'd' then 'n' to cancel.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = updated.(finder.Model)
+	m = updated
 	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
 
 	// File should still exist.
@@ -180,9 +180,9 @@ func TestInteractiveCreateCancelled(t *testing.T) {
 
 	// Press 'n' then esc to cancel.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Should be back to normal mode, no prompt visible.
 	view := m.View()
@@ -203,11 +203,11 @@ func TestInteractiveDisabledByDefault(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// Press 'n' — should not enter input mode.
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if strings.Contains(view, "New file:") {
@@ -222,13 +222,13 @@ func TestInteractiveCreateDuplicateShowsError(t *testing.T) {
 
 	// Try to create a file with the same name.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "exists.txt" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if !strings.Contains(view, "Error:") {
@@ -242,9 +242,9 @@ func TestInteractiveCreateEmptyName(t *testing.T) {
 
 	// Press 'n' then immediately enter (empty name).
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Should dismiss prompt, no command fired.
 	if cmd != nil {
@@ -262,18 +262,18 @@ func TestInteractiveCreateWithSpace(t *testing.T) {
 
 	// Press 'n' to start new file prompt.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Type "my file" using runes and space key.
 	for _, r := range "my" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "file" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -292,13 +292,13 @@ func TestInteractiveCreateBackspace(t *testing.T) {
 
 	// Press 'n', type "abc", backspace, then enter -> creates "ab".
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "abc" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	m = updated
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
 	if cmd == nil {
@@ -315,10 +315,10 @@ func TestInteractiveTrailingSlashOnlyDismisses(t *testing.T) {
 
 	// Press 'n', type "///", enter -> should dismiss (empty after trim).
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "///" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
@@ -338,7 +338,7 @@ func setupInteractiveFolderModel(t *testing.T, dir string) finder.Model {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	return updated.(finder.Model)
+	return updated
 }
 
 func TestInteractiveFolderModeNoNewFile(t *testing.T) {
@@ -361,7 +361,7 @@ func TestInteractiveFolderModeNoNewFile(t *testing.T) {
 
 	// Press 'n' — should open new folder prompt (not new file).
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view = m.View()
 	if strings.Contains(view, "New file:") {
@@ -378,7 +378,7 @@ func TestInteractiveFolderModeAllowsNewFolder(t *testing.T) {
 
 	// Press 'N' to start new folder prompt.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'N'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if !strings.Contains(view, "New folder:") {
@@ -388,7 +388,7 @@ func TestInteractiveFolderModeAllowsNewFolder(t *testing.T) {
 	// Type folder name and create it.
 	for _, r := range "subdir" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -413,7 +413,7 @@ func TestInteractiveFolderModeAllowsDelete(t *testing.T) {
 
 	// Press 'd' then 'y' to delete.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = updated.(finder.Model)
+	m = updated
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 
 	if cmd == nil {
@@ -431,7 +431,7 @@ func TestInteractiveDeleteOnEmptyDir(t *testing.T) {
 
 	// Press 'd' on empty dir should not enter delete mode.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if strings.Contains(view, "Delete") && strings.Contains(view, "(y/n)") {

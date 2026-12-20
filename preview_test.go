@@ -248,7 +248,7 @@ func TestPreviewShowsPlaceholderWhileLoading(t *testing.T) {
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = updated
 	if cmd == nil {
 		t.Fatal("expected a command loading the preview")
 	}
@@ -261,7 +261,7 @@ func TestPreviewShowsPlaceholderWhileLoading(t *testing.T) {
 	}
 
 	updated, _ = m.Update(cmd())
-	m = updated.(finder.Model)
+	m = updated
 	view = m.View()
 	if !strings.Contains(view, "BBB_BODY") || strings.Contains(view, "Loading…") {
 		t.Errorf("expected the loaded preview to replace the placeholder:\n%s", view)
@@ -275,19 +275,19 @@ func TestPreviewDropsStaleResult(t *testing.T) {
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
 	updated, loadB := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = updated
 	updated, loadA := m.Update(tea.KeyMsg{Type: tea.KeyUp})
-	m = updated.(finder.Model)
+	m = updated
 
 	// b.txt's preview arrives after the cursor has moved back to a.txt.
 	updated, _ = m.Update(loadB())
-	m = updated.(finder.Model)
+	m = updated
 	if view := m.View(); strings.Contains(view, "BBB_BODY") {
 		t.Fatalf("stale preview for b.txt was shown while a.txt is highlighted:\n%s", view)
 	}
 
 	updated, _ = m.Update(loadA())
-	m = updated.(finder.Model)
+	m = updated
 	if view := m.View(); !strings.Contains(view, "AAA_BODY") {
 		t.Errorf("expected a.txt's preview:\n%s", view)
 	}
@@ -306,19 +306,19 @@ func TestPreviewResizeReloadsOnlyWhenGrowing(t *testing.T) {
 	}
 
 	updated, cmd := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
-	m = updated.(finder.Model)
+	m = updated
 	if cmd == nil {
 		t.Fatal("enlarging the terminal did not reload the preview")
 	}
 	updated, _ = m.Update(cmd())
-	m = updated.(finder.Model)
+	m = updated
 	if cfs.opens != 2 {
 		t.Errorf("expected a second open after enlarging, got %d", cfs.opens)
 	}
 
 	for _, s := range []struct{ w, h int }{{140, 40}, {120, 40}, {100, 30}} {
 		updated, cmd := m.Update(tea.WindowSizeMsg{Width: s.w, Height: s.h})
-		m = updated.(finder.Model)
+		m = updated
 		if cmd != nil {
 			t.Errorf("resize to %dx%d returned a command", s.w, s.h)
 		}
@@ -358,7 +358,7 @@ func TestPreviewFuncRunsInCommand(t *testing.T) {
 	calls = 0
 
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = updated
 	if calls != 0 {
 		t.Fatalf("PreviewFunc ran inside Update (%d calls)", calls)
 	}
@@ -367,7 +367,7 @@ func TestPreviewFuncRunsInCommand(t *testing.T) {
 	}
 
 	updated, _ = m.Update(cmd())
-	m = updated.(finder.Model)
+	m = updated
 	if calls != 1 {
 		t.Errorf("expected PreviewFunc to run once in the command, got %d calls", calls)
 	}
@@ -384,17 +384,17 @@ func TestPreviewDropsOlderResultForSamePath(t *testing.T) {
 	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 
 	updated, first := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 	older := first()
 
 	createFile(t, dir, "note.txt", "NEW_BODY")
 	updated, second := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 
 	updated, _ = m.Update(second())
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(older)
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if strings.Contains(view, "OLD_BODY") {

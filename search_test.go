@@ -20,7 +20,7 @@ func setupSearchModel(t *testing.T, dir string) finder.Model {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	return updated.(finder.Model)
+	return updated
 }
 
 func TestSearchFiltersEntries(t *testing.T) {
@@ -33,12 +33,12 @@ func TestSearchFiltersEntries(t *testing.T) {
 
 	// Press '/' to start search.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Type "alpha".
 	for _, r := range "alpha" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	view := m.View()
@@ -62,13 +62,13 @@ func TestSearchEscRestoresAll(t *testing.T) {
 
 	// Start search and type something.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Press esc to cancel search.
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-	m = updated.(finder.Model)
+	m = updated
 
 	// All entries should be restored.
 	view := m.View()
@@ -89,15 +89,15 @@ func TestSearchEnterAcceptsFiltered(t *testing.T) {
 
 	// Search for "beta".
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "beta" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	// Press enter to accept filtered results.
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Should only show beta.go.
 	view := m.View()
@@ -119,10 +119,10 @@ func TestSearchBackspaceWidensResults(t *testing.T) {
 
 	// Search for "alph" — only alpha.go matches.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "alph" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	view := m.View()
@@ -132,9 +132,9 @@ func TestSearchBackspaceWidensResults(t *testing.T) {
 
 	// Backspace twice to "al" — both alpha.go and alto.go contain "al".
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	m = updated
 
 	view = m.View()
 	if !strings.Contains(view, "alpha.go") {
@@ -158,10 +158,10 @@ func TestSearchCaseInsensitive(t *testing.T) {
 
 	// Search for "readme" (lowercase) should match both.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range "readme" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	view := m.View()
@@ -185,13 +185,13 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 
 	// Start search.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Type a character then backspace to empty.
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	m = updated
 
 	// All entries should be visible with empty search term.
 	view := m.View()
@@ -204,10 +204,10 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 func typeSearch(t *testing.T, m finder.Model, term string) finder.Model {
 	t.Helper()
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	m = updated
 	for _, r := range term {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 	return m
 }
@@ -264,7 +264,7 @@ func TestSubstringSearchOptOut(t *testing.T) {
 	m := finder.NewModel(opts)
 	cmd := m.Init()
 	updated, _ := m.Update(cmd())
-	m = updated.(finder.Model)
+	m = updated
 
 	// With substring matching, "ago" is NOT a substring of "alpha.go".
 	m = typeSearch(t, m, "ago")
@@ -280,12 +280,12 @@ func TestCreateFileTrailingSlashCreatesDir(t *testing.T) {
 
 	// Press 'n' to start new file prompt.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Type "mydir/" — trailing slash means create directory.
 	for _, r := range "mydir/" {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		m = updated
 	}
 
 	// Press enter.
@@ -315,13 +315,13 @@ func TestSearchAcceptsSpace(t *testing.T) {
 	opts.StartDir = dir
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 
 	m = typeSearch(t, m, "my")
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	view := m.View()
 	if !strings.Contains(view, "/my n_") {

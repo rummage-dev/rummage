@@ -212,11 +212,11 @@ func TestWithKeyMap(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// 'q' should NOT quit (we rebound cancel to 'x').
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Should still be running (view should have content).
 	view := m.View()
@@ -250,11 +250,11 @@ func TestWithKeyMapCustomSelectKey(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// 'f' should select the file.
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	selected := m.SelectedPath()
 	if selected == "" {

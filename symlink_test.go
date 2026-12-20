@@ -31,7 +31,7 @@ func TestExpandSymlinksStartDir(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// The view should show the real path, not the symlink path.
 	view := m.View()
@@ -71,11 +71,11 @@ func TestExpandSymlinksBackNavigation(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// Press esc to go back — should go to realBase, NOT linkParent.
 	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-	m = updated.(finder.Model)
+	m = updated
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after backing out")
@@ -84,7 +84,7 @@ func TestExpandSymlinksBackNavigation(t *testing.T) {
 	// Complete the read.
 	msg = cmd()
 	updated, _ = m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// The view should show realBase as the current path.
 	view := m.View()
@@ -120,7 +120,7 @@ func TestNoExpandSymlinksDefault(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// The view should show the symlink path, not the resolved path.
 	view := m.View()

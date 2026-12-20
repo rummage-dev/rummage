@@ -28,17 +28,17 @@ func newFSModel(t *testing.T, fsys fs.FS, mode finder.Mode, interactive bool) fi
 	finder.WithFS(fsys)(&opts)
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	return updated.(finder.Model)
+	return updated
 }
 
 func send(t *testing.T, m finder.Model, msg tea.Msg) finder.Model {
 	t.Helper()
 	updated, cmd := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 	if cmd != nil {
 		if next := cmd(); next != nil {
 			updated, _ = m.Update(next)
-			m = updated.(finder.Model)
+			m = updated
 		}
 	}
 	return m

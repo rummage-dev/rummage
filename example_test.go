@@ -103,8 +103,8 @@ func ExampleNew() {
 	//			}
 	//			return m, nil
 	//		}
-	//		updated, cmd := m.picker.Update(msg)
-	//		m.picker = updated.(finder.Model)
+	//		var cmd tea.Cmd
+	//		m.picker, cmd = m.picker.Update(msg)
 	//		return m, cmd
 	//	}
 	_ = picker.Init()

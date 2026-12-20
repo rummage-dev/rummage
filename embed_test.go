@@ -15,7 +15,7 @@ func loadEmbedded(t *testing.T, dir string, opts ...finder.Option) finder.Model 
 	all := append([]finder.Option{finder.WithStartDir(dir)}, opts...)
 	m := finder.New(all...)
 	updated, _ := m.Update(m.Init()())
-	return updated.(finder.Model)
+	return updated
 }
 
 // drainDone runs cmd and returns the DoneMsg it produced, if any.
@@ -39,7 +39,7 @@ func TestEmbeddedSelectEmitsDoneMsgNotQuit(t *testing.T) {
 	}
 
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	if m.State() != finder.StateSelected {
 		t.Errorf("expected StateSelected after enter, got %v", m.State())
@@ -73,7 +73,7 @@ func TestEmbeddedCancel(t *testing.T) {
 
 	m := loadEmbedded(t, dir)
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	m = updated.(finder.Model)
+	m = updated
 
 	if m.State() != finder.StateCancelled {
 		t.Errorf("expected StateCancelled after q, got %v", m.State())
@@ -96,12 +96,12 @@ func TestEmbeddedMultiSelect(t *testing.T) {
 
 	// Toggle both files, then confirm with enter.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	m = updated.(finder.Model)
+	m = updated
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	m = updated.(finder.Model)
+	m = updated
 
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	if m.State() != finder.StateSelected {
 		t.Fatalf("expected StateSelected, got %v", m.State())
@@ -121,7 +121,7 @@ func TestEmbeddedViewRendersAfterDone(t *testing.T) {
 
 	m := loadEmbedded(t, dir, finder.WithMode(finder.ModeFile))
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	// Embedded picker does not blank its view on completion; the parent
 	// controls when to stop rendering it.
@@ -140,10 +140,10 @@ func TestStandaloneStillSelects(t *testing.T) {
 	opts.StartDir = dir
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 
 	if m.State() != finder.StateSelected {
 		t.Errorf("expected StateSelected, got %v", m.State())
@@ -193,7 +193,7 @@ func TestWithEmbeddedOnNewModel(t *testing.T) {
 	finder.WithEmbedded(true)(&opts)
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	done, ok := drainDone(t, cmd)
@@ -243,9 +243,9 @@ func TestEmbeddedIgnoresKeysAfterDone(t *testing.T) {
 
 			m := loadEmbedded(t, dir, finder.WithMode(finder.ModeAny), finder.WithInteractive(true))
 			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-			m = updated.(finder.Model)
+			m = updated
 			updated, cmd := m.Update(f.key)
-			m = updated.(finder.Model)
+			m = updated
 			if _, ok := drainDone(t, cmd); !ok || m.State() != f.state {
 				t.Fatalf("setup: state %v ok=%v, want %v with a DoneMsg", m.State(), ok, f.state)
 			}
@@ -253,7 +253,7 @@ func TestEmbeddedIgnoresKeysAfterDone(t *testing.T) {
 
 			for _, k := range keys {
 				updated, cmd := m.Update(k)
-				m = updated.(finder.Model)
+				m = updated
 				if cmd != nil {
 					t.Errorf("key %q after done returned a command", k.String())
 				}
@@ -282,21 +282,21 @@ func TestEmbeddedIgnoresDirReadAfterDone(t *testing.T) {
 
 	m := loadEmbedded(t, dir, finder.WithMode(finder.ModeFile))
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = updated
 	updated, pending := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'.'}})
-	m = updated.(finder.Model)
+	m = updated
 	if pending == nil {
 		t.Fatal("expected toggling hidden files to start a directory read")
 	}
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 	want := m.SelectedPath()
 	if want == "" {
 		t.Fatal("expected a selection")
 	}
 
 	updated, cmd := m.Update(pending())
-	m = updated.(finder.Model)
+	m = updated
 	if cmd != nil {
 		t.Error("directory read after done returned a command")
 	}
@@ -311,11 +311,11 @@ func TestEmbeddedAppliesWindowSizeAfterDone(t *testing.T) {
 
 	m := loadEmbedded(t, dir)
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	m = updated
 	before := m.View()
 
 	updated, _ = m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
-	m = updated.(finder.Model)
+	m = updated
 	if m.View() == before {
 		t.Error("window size after done was not applied")
 	}
