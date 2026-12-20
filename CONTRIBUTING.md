@@ -8,7 +8,7 @@ follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Prerequisites:
 
-- Go, the version in `go.mod` (currently 1.25) or newer
+- Go, the version in `go.mod` or newer
 - [golangci-lint](https://golangci-lint.run/) v2, for linting. CI pins the
   exact version in `.github/workflows/ci.yml`.
 - Optional: [vhs](https://github.com/charmbracelet/vhs) (with ffmpeg and ttyd),
