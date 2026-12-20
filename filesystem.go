@@ -171,13 +171,14 @@ func CreateDir(dir, name string) error {
 }
 
 // DeletePath removes a file or directory (and all contents) at the given path.
-// Refuses to delete filesystem roots or paths that resolve to /.
+// Refuses to delete filesystem roots (/, a drive root such as C:\, or a UNC
+// share root) and the user's home directory.
 func DeletePath(p string) error {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return fmt.Errorf("cannot resolve path: %w", err)
 	}
-	if abs == "/" {
+	if isFilesystemRoot(abs) {
 		return errors.New("refusing to delete filesystem root")
 	}
 	home, _ := os.UserHomeDir()
@@ -185,6 +186,13 @@ func DeletePath(p string) error {
 		return errors.New("refusing to delete home directory")
 	}
 	return os.RemoveAll(abs)
+}
+
+// isFilesystemRoot reports whether the absolute path abs is a root, i.e. has no
+// parent. On Windows this covers drive roots and UNC share roots, which
+// filepath.Dir returns unchanged.
+func isFilesystemRoot(abs string) bool {
+	return filepath.Dir(abs) == abs
 }
 
 // validateName checks that a file or directory name is safe.
