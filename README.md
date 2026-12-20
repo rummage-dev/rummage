@@ -312,6 +312,11 @@ ecosystem and a few other great libraries:
 A huge thank-you to [Charm](https://github.com/charmbracelet) for making
 terminal UIs in Go a joy.
 
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+development workflow, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 MIT - see [LICENSE](LICENSE) for details.

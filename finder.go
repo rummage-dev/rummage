@@ -15,7 +15,7 @@ var ErrCancelled = errors.New("picker cancelled")
 func PickFile(opts ...Option) (string, error) {
 	o := DefaultOptions()
 	o.Mode = ModeFile
-	o.Title = "Select a file"
+	o.Title = defaultTitle(ModeFile)
 	for _, fn := range opts {
 		fn(&o)
 	}
@@ -35,7 +35,7 @@ func PickFile(opts ...Option) (string, error) {
 func PickFolder(opts ...Option) (string, error) {
 	o := DefaultOptions()
 	o.Mode = ModeFolder
-	o.Title = "Select a folder"
+	o.Title = defaultTitle(ModeFolder)
 	for _, fn := range opts {
 		fn(&o)
 	}
@@ -58,7 +58,7 @@ func PickFolder(opts ...Option) (string, error) {
 func PickAny(opts ...Option) (string, error) {
 	o := DefaultOptions()
 	o.Mode = ModeAny
-	o.Title = "Select a file or folder"
+	o.Title = defaultTitle(ModeAny)
 	for _, fn := range opts {
 		fn(&o)
 	}
@@ -78,7 +78,7 @@ func PickAny(opts ...Option) (string, error) {
 func PickMultiple(opts ...Option) ([]string, error) {
 	o := DefaultOptions()
 	o.Mode = ModeMultiple
-	o.Title = "Select files (space to toggle, enter to confirm)"
+	o.Title = defaultTitle(ModeMultiple)
 	for _, fn := range opts {
 		fn(&o)
 	}
@@ -106,10 +106,28 @@ func PickMultiple(opts ...Option) ([]string, error) {
 func New(opts ...Option) Model {
 	o := DefaultOptions()
 	o.Embedded = true
+	o.Title = ""
 	for _, fn := range opts {
 		fn(&o)
 	}
+	if o.Title == "" {
+		o.Title = defaultTitle(o.Mode)
+	}
 	return NewModel(o)
+}
+
+// defaultTitle returns the header shown for mode when the caller sets none.
+func defaultTitle(mode Mode) string {
+	switch mode {
+	case ModeFolder:
+		return "Select a folder"
+	case ModeAny:
+		return "Select a file or folder"
+	case ModeMultiple:
+		return "Select files (space to toggle, enter to confirm)"
+	default:
+		return "Select a file"
+	}
 }
 
 func runPicker(opts Options) ([]string, error) {

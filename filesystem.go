@@ -68,11 +68,11 @@ func IsWSL() bool {
 // ToWindowsPath converts a WSL path like /mnt/c/Users to C:\Users.
 // If the path is not a WSL mount path, it is returned unchanged.
 func ToWindowsPath(p string) string {
-	if !strings.HasPrefix(p, "/mnt/") || len(p) < 6 {
+	if !strings.HasPrefix(p, "/mnt/") || len(p) < 6 || len(p) > 6 && p[6] != '/' {
 		return p
 	}
 	drive := strings.ToUpper(string(p[5]))
-	rest := ""
+	rest := `\`
 	if len(p) > 6 {
 		rest = strings.ReplaceAll(p[6:], "/", `\`)
 	}
@@ -279,9 +279,10 @@ func passesFilters(name string, filters, extensions []string) bool {
 	return matchesAnyFilter(name, filters) || matchesAnyExtension(name, extensions)
 }
 
-// expandHome expands a leading ~ to the user's home directory.
+// expandHome expands a leading ~ or ~/ to the user's home directory. The
+// ~user form is left unchanged.
 func expandHome(p string) string {
-	if !strings.HasPrefix(p, "~") {
+	if !strings.HasPrefix(p, "~") || len(p) > 1 && !os.IsPathSeparator(p[1]) {
 		return p
 	}
 	home, err := os.UserHomeDir()
