@@ -105,8 +105,9 @@ type Option func(*Options)
 //
 // It runs in a tea.Cmd rather than in Update, so slow I/O does not block the
 // picker, and calls for successive entries may overlap: it must be safe for
-// concurrent use. Resizing the terminal re-clips the last result instead of
-// calling it again.
+// concurrent use. When the terminal shrinks, the last result is re-clipped to
+// the smaller pane; when the pane grows beyond the size it was given, it is
+// called again with the new size.
 //
 // Unlike the built-in preview, the returned text is written to the terminal
 // unmodified so it can carry its own styling. File names and file contents are

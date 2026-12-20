@@ -293,30 +293,41 @@ func TestPreviewDropsStaleResult(t *testing.T) {
 	}
 }
 
-func TestPreviewResizeDoesNotReread(t *testing.T) {
+func TestPreviewResizeReloadsOnlyWhenGrowing(t *testing.T) {
 	opts := finder.DefaultOptions()
 	finder.WithFS(fstest.MapFS{"note.txt": {Data: []byte("NOTE_BODY")}})(&opts)
 	finder.WithPreview(true)(&opts)
 	cfs := &countingFS{FileSystem: opts.FS}
 	opts.FS = cfs
 
-	m := loadPreview(t, opts, 120, 40)
+	m := loadPreview(t, opts, 90, 24)
 	if cfs.opens != 1 {
 		t.Fatalf("expected one open to load the preview, got %d", cfs.opens)
 	}
 
-	for _, w := range []int{100, 90, 140} {
-		updated, cmd := m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+	updated, cmd := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m = updated.(finder.Model)
+	if cmd == nil {
+		t.Fatal("enlarging the terminal did not reload the preview")
+	}
+	updated, _ = m.Update(cmd())
+	m = updated.(finder.Model)
+	if cfs.opens != 2 {
+		t.Errorf("expected a second open after enlarging, got %d", cfs.opens)
+	}
+
+	for _, s := range []struct{ w, h int }{{140, 40}, {120, 40}, {100, 30}} {
+		updated, cmd := m.Update(tea.WindowSizeMsg{Width: s.w, Height: s.h})
 		m = updated.(finder.Model)
 		if cmd != nil {
-			t.Errorf("resize to %d columns returned a command", w)
+			t.Errorf("resize to %dx%d returned a command", s.w, s.h)
 		}
 		if view := m.View(); !strings.Contains(view, "NOTE_BODY") {
-			t.Errorf("expected the cached preview after resizing to %d columns:\n%s", w, view)
+			t.Errorf("expected the cached preview after resizing to %dx%d:\n%s", s.w, s.h, view)
 		}
 	}
-	if cfs.opens != 1 {
-		t.Errorf("resizing re-read the file: %d opens", cfs.opens)
+	if cfs.opens != 2 {
+		t.Errorf("shrinking re-read the file: %d opens", cfs.opens)
 	}
 }
 

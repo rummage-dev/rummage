@@ -76,6 +76,7 @@ func (m *Model) loadPreview() tea.Cmd {
 
 	e := m.entries[m.cursor]
 	m.previewPath = e.Path
+	m.previewW, m.previewH = prevW, prevH
 	m.previewLoading = true
 	m.previewLines = clipLines(previewPlaceholder, prevW, prevH)
 
@@ -95,11 +96,13 @@ func (m *Model) loadPreview() tea.Cmd {
 	}
 }
 
-// resizePreview re-clips the cached preview to the current pane size without
-// rebuilding it. It loads the preview only when the cache does not belong to
-// the highlighted entry, e.g. when the pane first becomes visible.
+// resizePreview re-clips the cached preview to the current pane size when the
+// pane shrinks or keeps its size. It reloads when the pane grows beyond the
+// size the preview was built for, or when the cache does not belong to the
+// highlighted entry, e.g. when the pane first becomes visible.
 func (m *Model) resizePreview() tea.Cmd {
-	if m.previewPath == "" || m.previewPath != m.currentPath() {
+	_, prevW, prevH := m.layout()
+	if m.previewPath == "" || m.previewPath != m.currentPath() || prevW > m.previewW || prevH > m.previewH {
 		return m.loadPreview()
 	}
 	m.clipPreview()

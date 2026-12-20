@@ -69,6 +69,8 @@ type Model struct {
 
 	previewPath    string
 	previewText    string
+	previewW       int
+	previewH       int
 	previewLoading bool
 	previewLines   []string
 
