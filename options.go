@@ -84,9 +84,10 @@ type Options struct {
 	// unmodified, so sanitize untrusted names and contents with SanitizeText.
 	PreviewFunc PreviewFunc
 	// FS is the filesystem backend the picker reads from. Nil means the
-	// host operating system. Set it via WithFS to browse a custom io/fs.FS
-	// (e.g. an embed.FS or fstest.MapFS); such filesystems are read-only,
-	// so interactive create/delete is disabled for them.
+	// host operating system. WithFS sets it to a read-only adapter around an
+	// io/fs.FS (e.g. an embed.FS or fstest.MapFS). Any other FileSystem can be
+	// assigned directly; interactive create/delete works only if it also
+	// implements WritableFileSystem.
 	FS FileSystem
 	// KeyMap overrides the default keybindings. Nil means use defaults.
 	KeyMap *KeyMap
