@@ -2,6 +2,7 @@ package finder
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,10 +53,7 @@ func (m Model) View() string {
 		listLines = append(listLines, m.styles.Help.Render("  (empty directory)"))
 	}
 
-	end := m.offset + visible
-	if end > len(m.entries) {
-		end = len(m.entries)
-	}
+	end := min(m.offset+visible, len(m.entries))
 	for i := m.offset; i < end; i++ {
 		entry := m.entries[i]
 		isCursor := i == m.cursor
@@ -209,10 +207,8 @@ func SanitizeText(s string, keep ...rune) string {
 }
 
 func isUnsafeRune(r rune, keep []rune) bool {
-	for _, k := range keep {
-		if r == k {
-			return false
-		}
+	if slices.Contains(keep, r) {
+		return false
 	}
 	return unicode.IsControl(r)
 }
@@ -249,10 +245,7 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 
 	sizeWidth := 10
 	overhead := 2 + markerWidth + 2 + sizeWidth
-	maxName := width - overhead
-	if maxName < 10 {
-		maxName = 10
-	}
+	maxName := max(width-overhead, 10)
 
 	displayName := sanitizeControl(e.Name)
 	if e.IsDir {

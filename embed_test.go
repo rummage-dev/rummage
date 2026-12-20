@@ -177,13 +177,13 @@ func TestNewTitleFollowsMode(t *testing.T) {
 	}
 	for _, c := range cases {
 		view := plainView(loadEmbedded(t, dir, finder.WithMode(c.mode)))
-		if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, c.want) {
+		if title, _, _ := strings.Cut(view, "\n"); !strings.Contains(title, c.want) {
 			t.Errorf("mode %v: title line %q, want it to contain %q", c.mode, title, c.want)
 		}
 	}
 
 	view := plainView(loadEmbedded(t, dir, finder.WithTitle("Custom title"), finder.WithMode(finder.ModeFolder)))
-	if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, "Custom title") {
+	if title, _, _ := strings.Cut(view, "\n"); !strings.Contains(title, "Custom title") {
 		t.Errorf("explicit WithTitle was overridden: title line %q", title)
 	}
 }

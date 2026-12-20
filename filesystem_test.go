@@ -3,6 +3,7 @@ package finder_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	finder "github.com/rummage-dev/rummage"
@@ -297,20 +298,16 @@ func entryNames(entries []finder.FileEntry) []string {
 
 func assertContains(t *testing.T, list []string, item string) {
 	t.Helper()
-	for _, v := range list {
-		if v == item {
-			return
-		}
+	if slices.Contains(list, item) {
+		return
 	}
 	t.Errorf("expected %v to contain %q", list, item)
 }
 
 func assertNotContains(t *testing.T, list []string, item string) {
 	t.Helper()
-	for _, v := range list {
-		if v == item {
-			t.Errorf("expected %v to NOT contain %q", list, item)
-			return
-		}
+	if slices.Contains(list, item) {
+		t.Errorf("expected %v to NOT contain %q", list, item)
+		return
 	}
 }
