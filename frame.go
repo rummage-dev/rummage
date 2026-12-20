@@ -40,7 +40,7 @@ func (m Model) frame() core.Frame {
 			Selected: selected,
 		}
 		if e.IsDir {
-			row.Name += "/"
+			row.Name = core.Sanitize(e.Name + "/")
 		} else {
 			row.Size = FormatSize(e.Size)
 		}
@@ -51,14 +51,15 @@ func (m Model) frame() core.Frame {
 	}
 
 	if prevW > 0 && prevH > 0 {
-		text := m.previewText
+		text, raw := m.previewText, m.previewRaw
 		if m.previewLoading {
-			text = previewPlaceholder
+			text, raw = core.Sanitize(previewPlaceholder), ""
 		}
 		f.Preview = &core.Preview{
 			Width:      prevW,
 			Height:     prevH,
 			Text:       text,
+			Raw:        raw,
 			ClipWidth:  m.previewClipW,
 			ClipHeight: m.previewClipH,
 		}
@@ -85,10 +86,11 @@ func (m Model) frame() core.Frame {
 	case inputConfirmDelete:
 		if m.cursor >= 0 && m.cursor < len(m.entries) {
 			f.Input = core.InputDelete
-			f.InputText = core.Sanitize(m.entries[m.cursor].Name)
+			name := m.entries[m.cursor].Name
 			if m.entries[m.cursor].IsDir {
-				f.InputText += "/"
+				name += "/"
 			}
+			f.InputText = core.Sanitize(name)
 		}
 	}
 	f.Message = core.Sanitize(m.statusMsg)

@@ -46,12 +46,14 @@ func (m Model) layout() (listW, prevW, prevH int) {
 // previewPlaceholder fills the preview pane while its content is loading.
 const previewPlaceholder = "Loading…"
 
-// previewMsg carries the preview text built in the background for path by
-// the load numbered seq.
+// previewMsg carries the preview built in the background for path by the load
+// numbered seq: the sanitized built-in preview in text, or a custom
+// PreviewFunc's output in raw.
 type previewMsg struct {
 	path string
 	seq  uint64
-	text string
+	text core.SafeText
+	raw  core.RawANSI
 }
 
 // loadPreview shows the placeholder for the highlighted entry and returns a
@@ -60,7 +62,8 @@ type previewMsg struct {
 func (m *Model) loadPreview() tea.Cmd {
 	m.previewSeq++
 	m.previewPath = ""
-	m.previewText = ""
+	m.previewText = core.SafeText{}
+	m.previewRaw = ""
 	m.previewLoading = false
 	m.previewClipW, m.previewClipH = 0, 0
 
@@ -84,17 +87,17 @@ func (m *Model) loadPreview() tea.Cmd {
 	pm := *m
 	seq := m.previewSeq
 	return func() tea.Msg {
-		var text string
+		msg := previewMsg{path: e.Path, seq: seq}
 		if pm.options.PreviewFunc != nil {
 			// A custom PreviewFunc is trusted caller code and may emit its own ANSI
 			// styling, so its output is not sanitized. The built-in preview reads
 			// untrusted file contents and must be, preserving the line/tab structure
 			// that clipLines relies on.
-			text = pm.options.PreviewFunc(FileEntry(e), prevW, prevH)
+			msg.raw = core.RawANSI(pm.options.PreviewFunc(FileEntry(e), prevW, prevH))
 		} else {
-			text = core.Sanitize(pm.buildPreview(e, prevW, prevH), '\n', '\t')
+			msg.text = core.Sanitize(pm.buildPreview(e, prevW, prevH), '\n', '\t')
 		}
-		return previewMsg{path: e.Path, seq: seq, text: text}
+		return msg
 	}
 }
 

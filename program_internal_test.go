@@ -62,7 +62,7 @@ func TestProgramRunsCommands(t *testing.T) {
 	if got := fm.SelectedPaths(); len(got) != 1 || got[0] != "a.txt" {
 		t.Errorf("SelectedPaths = %v, want [a.txt]", got)
 	}
-	if !strings.Contains(fm.previewText, "PREVIEW_BODY") {
+	if !strings.Contains(fm.previewText.String(), "PREVIEW_BODY") {
 		t.Errorf("preview text %q was not delivered to the model", fm.previewText)
 	}
 }

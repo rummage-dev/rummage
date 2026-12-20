@@ -7,6 +7,22 @@ import (
 	"unicode/utf8"
 )
 
+// SafeText is text that may be written to the terminal: Sanitize is the only
+// way to give it content, so holding one means its control characters and
+// invalid bytes are already replaced. Every untrusted string in a Frame is a
+// SafeText. The zero value is the empty string.
+type SafeText struct {
+	s string
+}
+
+// String returns the sanitized text.
+func (t SafeText) String() string { return t.s }
+
+// RawANSI is the output of a custom PreviewFunc. It is the one deliberate
+// exception to sanitizing: the caller's own code may emit escape sequences for
+// styling, so it is written to the terminal unmodified.
+type RawANSI string
+
 // Sanitize defuses terminal escape/control-sequence injection from untrusted
 // input (filenames and file contents are attacker-controlled when the picker
 // browses directories the user did not author). It replaces every control
@@ -21,7 +37,11 @@ import (
 // Runes listed in keep are passed through unchanged; callers preserve '\n' and
 // '\t' for multi-line preview text, which the preview clipping handles
 // separately.
-func Sanitize(s string, keep ...rune) string {
+func Sanitize(s string, keep ...rune) SafeText {
+	return SafeText{sanitize(s, keep)}
+}
+
+func sanitize(s string, keep []rune) string {
 	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return isUnsafeRune(r, keep) }) {
 		return s // fast path: the common case has nothing to sanitize
 	}

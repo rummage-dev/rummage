@@ -72,7 +72,8 @@ type Model struct {
 
 	previewPath    string
 	previewSeq     uint64
-	previewText    string
+	previewText    core.SafeText
+	previewRaw     core.RawANSI
 	previewW       int
 	previewH       int
 	previewLoading bool
@@ -298,6 +299,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.previewText = msg.text
+		m.previewRaw = msg.raw
 		m.previewLoading = false
 		m.clipPreview()
 		return m, nil

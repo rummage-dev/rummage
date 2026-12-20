@@ -9,12 +9,12 @@ type Frame struct {
 	// Title is the caller's header text.
 	Title string
 	// Breadcrumb is the current directory as the filesystem displays it.
-	Breadcrumb string
+	Breadcrumb SafeText
 	// SelectHint asks for the "press 's'" hint of the folder and any modes.
 	SelectHint bool
 	// Error is the directory-read error banner. When it is set, nothing below
 	// it is shown.
-	Error string
+	Error SafeText
 
 	// Multi marks rows with a selection checkbox.
 	Multi bool
@@ -31,13 +31,13 @@ type Frame struct {
 	Status []string
 	// Searching reports an active search; Search is its text.
 	Searching bool
-	Search    string
+	Search    SafeText
 	// Input is the interactive prompt, if any. InputText is the typed name, or
 	// for InputDelete the display name of the entry to delete.
 	Input     InputKind
-	InputText string
+	InputText SafeText
 	// Message is the one-line status message, such as a create error.
-	Message string
+	Message SafeText
 
 	// Help is the help bar, already wrapped to the width: one slice per line.
 	Help [][]HelpItem
@@ -46,7 +46,7 @@ type Frame struct {
 // Row is one entry in the list.
 type Row struct {
 	// Name is the entry's display name, with a trailing "/" for a directory.
-	Name string
+	Name SafeText
 	// Size is the formatted size of a file, empty for a directory.
 	Size     string
 	Dir      bool
@@ -62,10 +62,12 @@ type Row struct {
 type Preview struct {
 	// Width and Height are the pane's content size in the current layout.
 	Width, Height int
-	// Text is the pane's content, to be clipped to ClipWidth by ClipHeight:
-	// the size the content was last fitted to, which can lag the layout until
-	// the next load or resize.
-	Text                  string
+	// Text is the pane's content: the built-in preview or the loading
+	// placeholder. Raw replaces it when it holds a custom PreviewFunc's output.
+	Text SafeText
+	Raw  RawANSI
+	// ClipWidth and ClipHeight are the size the content was last fitted to,
+	// which can lag the layout until the next load or resize.
 	ClipWidth, ClipHeight int
 }
 

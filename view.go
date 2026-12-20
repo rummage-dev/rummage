@@ -24,7 +24,7 @@ func (m Model) render(f core.Frame) string {
 	b.WriteString(m.styles.Title.Render(truncate(f.Title, f.Width)))
 	b.WriteString("\n")
 
-	displayDir := f.Breadcrumb
+	displayDir := f.Breadcrumb.String()
 	maxPath := f.Width - 4
 	if maxPath > 0 && lipgloss.Width(displayDir) > maxPath {
 		displayDir = "…" + truncateTail(displayDir, maxPath-1)
@@ -37,8 +37,8 @@ func (m Model) render(f core.Frame) string {
 		b.WriteString("\n")
 	}
 
-	if f.Error != "" {
-		b.WriteString(m.styles.Cursor.Render(f.Error))
+	if f.Error.String() != "" {
+		b.WriteString(m.styles.Cursor.Render(f.Error.String()))
 		b.WriteString("\n")
 		return clampView(b.String(), f.Width, f.Height)
 	}
@@ -65,7 +65,7 @@ func (m Model) render(f core.Frame) string {
 
 	if f.Searching {
 		b.WriteString(m.styles.SearchPrompt.Render("/"))
-		b.WriteString(m.styles.SearchText.Render(f.Search))
+		b.WriteString(m.styles.SearchText.Render(f.Search.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	}
@@ -73,23 +73,23 @@ func (m Model) render(f core.Frame) string {
 	switch f.Input {
 	case core.InputNewFile:
 		b.WriteString(m.styles.SearchPrompt.Render("  New file: "))
-		b.WriteString(m.styles.SearchText.Render(f.InputText))
+		b.WriteString(m.styles.SearchText.Render(f.InputText.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	case core.InputNewFolder:
 		b.WriteString(m.styles.SearchPrompt.Render("  New folder: "))
-		b.WriteString(m.styles.SearchText.Render(f.InputText))
+		b.WriteString(m.styles.SearchText.Render(f.InputText.String()))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	case core.InputDelete:
 		b.WriteString(m.styles.Cursor.Render(
-			fmt.Sprintf("  Delete %s? (y/n)", f.InputText),
+			fmt.Sprintf("  Delete %s? (y/n)", f.InputText.String()),
 		))
 		b.WriteString("\n")
 	}
 
-	if f.Message != "" {
-		b.WriteString(m.styles.Cursor.Render("  " + f.Message))
+	if f.Message.String() != "" {
+		b.WriteString(m.styles.Cursor.Render("  " + f.Message.String()))
 		b.WriteString("\n")
 	}
 
@@ -145,7 +145,7 @@ func truncateTail(s string, width int) string {
 // '\t'. The picker already does this for everything it renders except
 // PreviewFunc output.
 func SanitizeText(s string, keep ...rune) string {
-	return core.Sanitize(s, keep...)
+	return core.Sanitize(s, keep...).String()
 }
 
 // renderSplit lays the file list and the preview pane out side by side. Both
@@ -154,7 +154,11 @@ func SanitizeText(s string, keep ...rune) string {
 // length.
 func (m Model) renderSplit(listLines []string, listW int, p *core.Preview) string {
 	left := lipgloss.NewStyle().Width(listW).Height(p.Height).Render(strings.Join(listLines, "\n"))
-	content := m.styles.Preview.Render(strings.Join(clipLines(p.Text, p.ClipWidth, p.ClipHeight), "\n"))
+	text := p.Text.String()
+	if p.Raw != "" {
+		text = string(p.Raw)
+	}
+	content := m.styles.Preview.Render(strings.Join(clipLines(text, p.ClipWidth, p.ClipHeight), "\n"))
 	right := m.styles.PreviewBorder.Width(p.Width).Height(p.Height).Render(content)
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 }
@@ -181,7 +185,7 @@ func (m Model) renderRow(r core.Row, width int, multi bool) string {
 	sizeWidth := 10
 	overhead := 2 + markerWidth + 2 + sizeWidth
 	maxName := max(width-overhead, 10)
-	displayName := truncate(r.Name, maxName)
+	displayName := truncate(r.Name.String(), maxName)
 
 	var baseStyle lipgloss.Style
 	switch {

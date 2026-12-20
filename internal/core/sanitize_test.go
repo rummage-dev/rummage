@@ -37,7 +37,7 @@ func TestSanitizeStripsEscapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Sanitize(tc.in); got != tc.want {
+			if got := Sanitize(tc.in).String(); got != tc.want {
 				t.Errorf("Sanitize(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
@@ -47,7 +47,7 @@ func TestSanitizeStripsEscapes(t *testing.T) {
 	// dangerous CSI/OSC sequence. Nor may a raw 0x9B, which 8-bit terminals
 	// read as CSI on its own.
 	for _, tc := range cases {
-		got := Sanitize(tc.in)
+		got := Sanitize(tc.in).String()
 		if strings.ContainsRune(got, '\x1b') || strings.Contains(got, "\x9b") {
 			t.Errorf("Sanitize(%q) leaked an ESC or raw CSI byte", tc.in)
 		}
@@ -62,7 +62,7 @@ func TestSanitizeStripsEscapes(t *testing.T) {
 // handles them).
 func TestSanitizeKeepRunes(t *testing.T) {
 	in := "line1\n\tindented\x1b[31m\nline2"
-	got := Sanitize(in, '\n', '\t')
+	got := Sanitize(in, '\n', '\t').String()
 	want := "line1\n\tindented?[31m\nline2"
 	if got != want {
 		t.Errorf("Sanitize(%q, keep \\n \\t) = %q, want %q", in, got, want)
@@ -76,8 +76,33 @@ func TestSanitizeKeepRunes(t *testing.T) {
 // control characters must be returned byte-for-byte unchanged.
 func TestSanitizePreservesLegitNames(t *testing.T) {
 	for _, name := range []string{"main.go", "café.txt", "a b c", "RÉSUMÉ.PDF", "日本語.md"} {
-		if got := Sanitize(name); got != name {
+		if got := Sanitize(name).String(); got != name {
 			t.Errorf("Sanitize(%q) = %q, want unchanged", name, got)
+		}
+	}
+}
+
+func TestSafeTextZeroValueIsEmpty(t *testing.T) {
+	var s SafeText
+	if s.String() != "" {
+		t.Errorf("zero SafeText = %q, want empty", s.String())
+	}
+}
+
+func TestSanitizeBuildsSafeText(t *testing.T) {
+	cases := []struct {
+		in   string
+		keep []rune
+		want string
+	}{
+		{"plain.txt", nil, "plain.txt"},
+		{"a\x1b]0;t\x07b", nil, "a?]0;t?b"},
+		{"a\x9bb", nil, "a?b"},
+		{"l1\n\tl2\r", []rune{'\n', '\t'}, "l1\n\tl2?"},
+	}
+	for _, tc := range cases {
+		if got := Sanitize(tc.in, tc.keep...).String(); got != tc.want {
+			t.Errorf("Sanitize(%q, %q) = %q, want %q", tc.in, tc.keep, got, tc.want)
 		}
 	}
 }
