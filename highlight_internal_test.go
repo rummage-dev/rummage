@@ -1,6 +1,7 @@
 package finder
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
@@ -79,8 +80,40 @@ func TestHighlightNamePreservesText(t *testing.T) {
 		{"README.md", []int{2, 3}},
 	}
 	for _, tc := range cases {
-		if got := highlightName(tc.name, base, match, tc.matched); got != tc.name {
+		if got := highlightName(tc.name, tc.name, base, match, tc.matched); got != tc.name {
 			t.Errorf("highlightName(%q, %v) = %q, want %q", tc.name, tc.matched, got, tc.name)
+		}
+	}
+}
+
+// TestHighlightAlignedAfterSanitizedRune verifies that match highlighting stays
+// on the matched characters when an earlier rune is sanitized: U+0085 is two
+// bytes but its '?' replacement is one, so raw byte offsets would land one
+// character late.
+func TestHighlightAlignedAfterSanitizedRune(t *testing.T) {
+	cases := []struct {
+		name string
+		want string
+	}{
+		{"a\u0085bc.txt", "a?BC.txt"},
+		{"a\u009b\u0085bc.txt", "a??BC.txt"},
+		{"a\x9bbc.txt", "a?BC.txt"},
+	}
+	for _, tc := range cases {
+		m := &Model{
+			options:    Options{FuzzySearch: true},
+			styles:     DefaultStyles(),
+			searchTerm: "bc",
+			allEntries: []FileEntry{{Name: tc.name, Path: tc.name}},
+		}
+		m.styles.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
+		m.filterEntries()
+		if len(m.entries) != 1 {
+			t.Fatalf("expected %q to match, got %+v", tc.name, m.entries)
+		}
+		e := m.entries[0]
+		if got := m.renderEntry(e, false, false, 80, m.matchIdx[e.Path]); !strings.Contains(got, tc.want) {
+			t.Errorf("renderEntry(%q) = %q, want it to contain %q", tc.name, got, tc.want)
 		}
 	}
 }

@@ -36,5 +36,5 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("Selected document:", path)
+	fmt.Println("Selected document:", finder.SanitizeText(path))
 }

@@ -88,7 +88,7 @@ func main() {
 	case res.canceled:
 		fmt.Println("Cancelled.")
 	case res.selected != "":
-		fmt.Println("Selected:", res.selected)
+		fmt.Println("Selected:", finder.SanitizeText(res.selected))
 	default:
 		fmt.Println("Nothing selected.")
 	}

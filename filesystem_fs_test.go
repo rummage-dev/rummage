@@ -113,3 +113,18 @@ func TestFSFuzzySearch(t *testing.T) {
 		t.Error("expected beta.txt to be filtered out")
 	}
 }
+
+func TestFSPreviewReadsFile(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithFS(sampleFS())(&opts)
+	finder.WithPreview(true)(&opts)
+	m := finder.NewModel(opts)
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = send(t, m, m.Init()())
+
+	// Entries are sub/, alpha.go, beta.txt; move off the directory onto alpha.go.
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	if view := m.View(); !strings.Contains(view, "package main") {
+		t.Errorf("expected alpha.go contents in the preview pane:\n%s", view)
+	}
+}

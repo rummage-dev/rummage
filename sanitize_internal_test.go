@@ -3,6 +3,7 @@ package finder
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -26,6 +27,12 @@ func TestSanitizeControlStripsEscapes(t *testing.T) {
 		{"tab", "a\tb", "a?b"},
 		{"del", "a\x7fb", "a?b"},
 		{"c1 nel", "a\u0085b", "a?b"},
+		{"c1 csi rune", "a\u009b31mb", "a?31mb"},
+		{"raw c1 csi byte", "a\x9b31mb", "a?31mb"},
+		{"raw c1 osc byte", "a\x9d0;pwned\x9cb", "a?0;pwned?b"},
+		{"invalid latin-1", "caf\xe9.txt", "caf?.txt"},
+		{"truncated multibyte", "a\xe2\x98", "a??"},
+		{"encoded replacement char", "a\ufffdb", "a\ufffdb"},
 		{"clean ascii", "normal_file.go", "normal_file.go"},
 		{"clean unicode", "café-☃.txt", "café-☃.txt"},
 		{"empty", "", ""},
@@ -39,10 +46,15 @@ func TestSanitizeControlStripsEscapes(t *testing.T) {
 	}
 
 	// The ESC byte itself must never survive — it is the prefix for every
-	// dangerous CSI/OSC sequence.
+	// dangerous CSI/OSC sequence. Nor may a raw 0x9B, which 8-bit terminals
+	// read as CSI on its own.
 	for _, tc := range cases {
-		if strings.ContainsRune(sanitizeControl(tc.in), '\x1b') {
-			t.Errorf("sanitizeControl(%q) leaked an ESC byte", tc.in)
+		got := sanitizeControl(tc.in)
+		if strings.ContainsRune(got, '\x1b') || strings.Contains(got, "\x9b") {
+			t.Errorf("sanitizeControl(%q) leaked an ESC or raw CSI byte", tc.in)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("sanitizeControl(%q) = %q, not valid UTF-8", tc.in, got)
 		}
 	}
 }
@@ -62,8 +74,7 @@ func TestSanitizeControlKeepRunes(t *testing.T) {
 }
 
 // TestSanitizeControlPreservesLegitNames guards the fast path: a name with no
-// control characters must be returned byte-for-byte unchanged, so the fuzzy
-// highlight offsets computed against the original name stay aligned.
+// control characters must be returned byte-for-byte unchanged.
 func TestSanitizeControlPreservesLegitNames(t *testing.T) {
 	for _, name := range []string{"main.go", "café.txt", "a b c", "RÉSUMÉ.PDF", "日本語.md"} {
 		if got := sanitizeControl(name); got != name {
@@ -101,7 +112,7 @@ func TestTruncateTailRuneSafe(t *testing.T) {
 // containing control characters, so interactive creation cannot introduce a
 // file whose name would later need escaping on display (defense in depth).
 func TestValidateNameRejectsControlChars(t *testing.T) {
-	bad := []string{"a\x1bb", "a\nb", "a\tb", "a\x00b", "a\x07b", "a\x7fb"}
+	bad := []string{"a\x1bb", "a\nb", "a\tb", "a\x00b", "a\x07b", "a\x7fb", "a\u009bb", "a\x9bb"}
 	for _, name := range bad {
 		if err := validateName(name); err == nil {
 			t.Errorf("validateName(%q) = nil, want error", name)

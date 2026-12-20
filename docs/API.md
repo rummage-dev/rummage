@@ -186,6 +186,17 @@ err := finder.CreateDir("/path/to/dir", "newdir")
 err := finder.DeletePath("/path/to/target")
 ```
 
+### Sanitizing untrusted text
+
+The picker sanitizes everything it renders except the output of a custom `PreviewFunc`, which is written to the terminal unmodified. Sanitize file names and contents there, and anywhere else you print them.
+
+```go
+// Replace control characters and invalid UTF-8 with '?' before writing a
+// file name or file contents to the terminal yourself
+safe := finder.SanitizeText(name)
+text := finder.SanitizeText(contents, '\n', '\t')  // keep line structure
+```
+
 ## Behavior Notes
 
 ### Hidden files with `-hidden`

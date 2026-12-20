@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -629,6 +631,35 @@ func TestMultiSelectSelectionCount(t *testing.T) {
 	}
 }
 
+func TestMultiSelectSelectedPathIsDeterministic(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"} {
+		createFile(t, dir, name, "")
+	}
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeMultiple
+	opts.StartDir = dir
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(finder.Model)
+
+	paths := m.SelectedPaths()
+	if len(paths) != 5 {
+		t.Fatalf("expected 5 selected paths, got %v", paths)
+	}
+	for i := 0; i < 50; i++ {
+		if got := m.SelectedPath(); got != paths[0] {
+			t.Fatalf("SelectedPath() = %q on call %d, want first sorted path %q", got, i, paths[0])
+		}
+	}
+}
+
 func TestLongPathTruncation(t *testing.T) {
 	// Create a deeply nested path.
 	dir := t.TempDir()
@@ -1004,6 +1035,36 @@ func TestCustomStyles(t *testing.T) {
 	view := m.View()
 	if view == "" {
 		t.Error("expected non-empty view with custom styles")
+	}
+}
+
+func TestHelpBarMeasuresDisplayWidth(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "file.txt", "")
+
+	km := finder.DefaultKeyMap()
+	km.Select = key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎⏎⏎⏎⏎⏎", "select"))
+	help := strings.Join([]string{
+		km.Select.Help().Key + " open/select",
+		km.Back.Help().Key + " " + km.Back.Help().Desc,
+		km.Search.Help().Key + " " + km.Search.Help().Desc,
+		km.Hidden.Help().Key + " " + km.Hidden.Help().Desc,
+		km.Cancel.Help().Key + " quit",
+	}, " | ")
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeFile
+	opts.StartDir = dir
+	opts.KeyMap = &km
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: lipgloss.Width(help), Height: 24})
+	m = updated.(finder.Model)
+	updated, _ = m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	view := m.View()
+	if !strings.Contains(view, help) {
+		t.Errorf("help bar should fit on one %d-cell line:\n%s", lipgloss.Width(help), view)
 	}
 }
 

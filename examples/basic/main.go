@@ -70,7 +70,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("Selected:", path)
+		fmt.Println("Selected:", finder.SanitizeText(path))
 
 	case "folder":
 		path, err := finder.PickFolder(opts...)
@@ -78,7 +78,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("Selected:", path)
+		fmt.Println("Selected:", finder.SanitizeText(path))
 
 	case "any":
 		path, err := finder.PickAny(opts...)
@@ -86,7 +86,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("Selected:", path)
+		fmt.Println("Selected:", finder.SanitizeText(path))
 
 	case "multi":
 		paths, err := finder.PickMultiple(opts...)
@@ -96,7 +96,7 @@ func main() {
 		}
 		fmt.Println("Selected:")
 		for _, p := range paths {
-			fmt.Println("  ", p)
+			fmt.Println("  ", finder.SanitizeText(p))
 		}
 
 	default:

@@ -19,7 +19,7 @@ func ExamplePickFile() {
 		// finder.ErrCancelled is returned if the user exits without selecting.
 		return
 	}
-	fmt.Println("selected:", path)
+	fmt.Println("selected:", finder.SanitizeText(path))
 }
 
 // Restrict the picker to a set of document extensions. Matching is
@@ -31,7 +31,7 @@ func ExampleWithExtensions() {
 	if err != nil {
 		return
 	}
-	fmt.Println("document:", path)
+	fmt.Println("document:", finder.SanitizeText(path))
 }
 
 // Pick a folder, using the s key inside the picker to confirm the current
@@ -41,7 +41,7 @@ func ExamplePickFolder() {
 	if err != nil {
 		return
 	}
-	fmt.Println("folder:", dir)
+	fmt.Println("folder:", finder.SanitizeText(dir))
 }
 
 // Pick multiple files matching a filter, with hidden files visible. Selections
@@ -55,7 +55,7 @@ func ExamplePickMultiple() {
 		return
 	}
 	for _, p := range paths {
-		fmt.Println(p)
+		fmt.Println(finder.SanitizeText(p))
 	}
 }
 
@@ -81,7 +81,7 @@ func ExampleWithFS() {
 	if err != nil {
 		return
 	}
-	fmt.Println("selected:", path)
+	fmt.Println("selected:", finder.SanitizeText(path))
 }
 
 // Embed the picker as a sub-model in your own Bubble Tea program. New returns a
@@ -118,17 +118,28 @@ func ExampleWithPreview() {
 	if err != nil {
 		return
 	}
-	fmt.Println("selected:", path)
+	fmt.Println("selected:", finder.SanitizeText(path))
 }
 
 // Supply a custom preview renderer. The function receives the highlighted entry
-// and the pane dimensions, and returns the text to display.
+// and the pane dimensions, and returns the text to display. That text reaches
+// the terminal unmodified, so untrusted names go through SanitizeText.
 func ExampleWithPreviewFunc() {
 	_, _ = finder.PickFile(finder.WithPreviewFunc(
 		func(e finder.FileEntry, width, height int) string {
-			return fmt.Sprintf("%s\n%s", e.Name, finder.FormatSize(e.Size))
+			return fmt.Sprintf("%s\n%s", finder.SanitizeText(e.Name), finder.FormatSize(e.Size))
 		},
 	))
+}
+
+// Neutralize escape sequences in untrusted text before writing it to the
+// terminal yourself, keeping newlines where the text is multi-line.
+func ExampleSanitizeText() {
+	fmt.Println(finder.SanitizeText("evil\x1b]0;pwned\x07.txt"))
+	fmt.Printf("%q\n", finder.SanitizeText("line 1\x1b[2J\nline 2", '\n'))
+	// Output:
+	// evil?]0;pwned?.txt
+	// "line 1?[2J\nline 2"
 }
 
 // Override visual styles for directory entries.
