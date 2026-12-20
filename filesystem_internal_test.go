@@ -10,6 +10,7 @@ func TestIsFilesystemRoot(t *testing.T) {
 		"/":          true,
 		"/home":      false,
 		"/home/user": false,
+		`/\`:         false,
 	}
 	if runtime.GOOS == "windows" {
 		cases = map[string]bool{

@@ -188,11 +188,13 @@ func DeletePath(p string) error {
 	return os.RemoveAll(abs)
 }
 
-// isFilesystemRoot reports whether the absolute path abs is a root, i.e. has no
-// parent. On Windows this covers drive roots and UNC share roots, which
-// filepath.Dir returns unchanged.
+// isFilesystemRoot reports whether the absolute path abs is a root: nothing but
+// separators follows its volume name. On Windows this covers drive roots and
+// UNC share roots, including their \\?\ forms, which filepath.Dir does not
+// return unchanged on every Go version.
 func isFilesystemRoot(abs string) bool {
-	return filepath.Dir(abs) == abs
+	rest := abs[len(filepath.VolumeName(abs)):]
+	return strings.TrimLeft(rest, string(filepath.Separator)+"/") == ""
 }
 
 // validateName checks that a file or directory name is safe.
