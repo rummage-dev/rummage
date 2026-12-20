@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### Security
+
+- **Raw C1 bytes in names and previews.** A raw `0x9B` byte (8-bit CSI) is
+  not valid UTF-8, so it decoded as U+FFFD and passed the control-character
+  check unchanged; lipgloss then read it as a CSI. The 0.3.0 entry's claim that
+  C1 controls are stripped only held for encoded C1 characters. Invalid UTF-8
+  is now replaced, so the byte no longer reaches the terminal through entry
+  names or the built-in preview.
+- `CreateFile` and `CreateDir` reject names that are not valid UTF-8, so they
+  refuse a raw `0x9B` as well. Names in legacy 8-bit encodings such as Latin-1
+  can no longer be created through them.
+- The example programs and godoc examples sanitize the paths they print and
+  the filenames they pass to a custom `PreviewFunc`.
+- Release binaries are built with Go 1.26.12. Go 1.25 is out of upstream
+  support and go1.25.14 lacks later standard-library fixes; `govulncheck`
+  found none of them reachable from rummage.
+
+### Added
+
+- `SanitizeText`, the sanitizer used for every render path, for callers that
+  write untrusted text themselves. Output from a custom `PreviewFunc` is still
+  written unmodified, and the docs now say so.
+- Contributing guide, code of conduct, issue and pull request templates, and
+  `make ci`, which runs the same checks as CI.
+
+### Changed
+
+- **Go 1.26 is now required** (`go 1.26.0`). `golang.org/x/term` is updated to
+  v0.49.0.
+- `New(WithMode(...))` uses a title that matches the mode, as the `Pick*`
+  functions already did, unless `WithTitle` is set.
+- `SelectedPath()` in multi-select mode returns the first path in sorted order
+  instead of an arbitrary selected path.
+- `~user/...` is no longer expanded to the current user's home directory; only
+  `~` and `~/...` are.
+- `ToWindowsPath("/mnt/c")` returns `C:\` instead of `C:`, and `/mnt/<name>`
+  paths whose first component is not a drive letter are left unchanged (before,
+  `/mnt/cdrom` became `C:drom`).
+- CI tests the current and previous Go releases and runs `govulncheck`, a
+  `go mod tidy` check and a GoReleaser snapshot build on pull requests.
+- API, architecture and package documentation updated to match the code.
+
+### Fixed
+
+- Preview lines are clipped by display width, so styled `PreviewFunc` output
+  is no longer cut inside an escape sequence and wide characters no longer
+  overflow the pane.
+- The search box accepts spaces.
+- Search highlights stay aligned after a sanitized character.
+- The help bar measures key labels by display width.
+
 ## [0.3.3] - 2026-12-20
 
 ### Security
@@ -152,7 +205,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/rummage-dev/rummage/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/rummage-dev/rummage/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/rummage-dev/rummage/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/rummage-dev/rummage/compare/v0.3.0...v0.3.1
