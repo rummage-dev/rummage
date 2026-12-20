@@ -78,8 +78,11 @@ as `security_test.go` does).
 Filenames and file contents are attacker-controlled. Raw ANSI or OSC escape
 sequences reaching the terminal allow window-title rewrites, cursor
 manipulation and OSC 52 clipboard hijacking. Every untrusted string must pass
-through `sanitizeControl` (in `view.go`) before it is written to the rendered
-output.
+through the sanitizer before it is rendered. The picker logic in
+`internal/core` enforces this with types: text reaches a `core.Frame` only as a
+`core.SafeText`, which only `core.Sanitize` can produce, and a test fails if a
+`Frame` field holds a plain string that is not on its short trusted list. Keep
+it that way when adding fields.
 
 - Errors embed paths. `os.ReadDir` returns a `*PathError` whose message
   contains the path, so rendering an error means rendering a filename.
@@ -89,9 +92,13 @@ output.
 - `validateName` (in `filesystem.go`) rejects control characters when creating
   files, as defense in depth. It does not replace sanitizing on render.
 
-Any new render path needs a case in `security_test.go`. Assert that the output
-contains no `\x1b]` (OSC) and no `\x07` (BEL) rather than checking for the
-payload text, since lipgloss legitimately emits SGR sequences (`ESC [ ... m`).
+Any new render path needs a case in `security_test.go`, and a new `Frame` field
+that carries untrusted text needs one in `internal/core/frame_test.go`. Assert
+with `assertNoInjection` rather than checking for the payload text, since
+lipgloss legitimately emits SGR sequences (`ESC [ ... m`).
+
+`internal/core` must not import Charm or terminal packages; a `depguard` rule in
+`.golangci.yml` enforces that.
 
 To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a
 public issue.
