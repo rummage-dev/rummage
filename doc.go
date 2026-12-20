@@ -12,8 +12,8 @@
 // The four Pick functions are the most common entry points:
 //
 //	path, err := finder.PickFile(finder.WithStartDir("~/projects"))
-//	dir, err  := finder.PickFolder()
-//	any, err  := finder.PickAny()
+//	dir, err := finder.PickFolder()
+//	item, err := finder.PickAny()
 //	paths, err := finder.PickMultiple(finder.WithFilter("*.go"))
 //
 // Each returns [ErrCancelled] if the user exits the picker without making a
@@ -38,6 +38,29 @@
 // Passing [WithInteractive] enables in-picker file management: press n to
 // create a file, N to create a folder, and d to delete an entry. Typing a
 // new file name ending in "/" creates a directory instead.
+//
+// # Preview
+//
+// [WithPreview] shows a pane beside the list that previews the highlighted
+// entry: a file's head, a directory's listing, or metadata. [WithPreviewFunc]
+// replaces the built-in preview with your own renderer. Its output is written
+// to the terminal unmodified, so pass untrusted names and contents through
+// [SanitizeText].
+//
+// # Embedding
+//
+// The Pick functions run their own Bubble Tea program. To use the picker inside
+// yours, build a [Model] with [New], forward messages to its Update, and watch
+// for a [DoneMsg] (or check [Model.State]) to read the result with
+// [Model.SelectedPaths].
+//
+// # Filesystems
+//
+// By default the picker browses the host OS and returns absolute paths.
+// [WithFS] browses any [io/fs.FS] instead, such as an embed.FS or
+// fstest.MapFS; paths are then slash-separated and relative to its root, and
+// interactive create/delete is unavailable. A custom [FileSystem] set in
+// [Options].FS can support writes by implementing [WritableFileSystem].
 //
 // # Utilities
 //

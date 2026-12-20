@@ -51,8 +51,9 @@ func PickFolder(opts ...Option) (string, error) {
 }
 
 // PickAny opens an interactive picker that allows selecting either a file or
-// a folder. Press enter to select the highlighted item, right/l to navigate
-// into directories, or s to select the current directory.
+// a folder. Press enter to select a file or open a directory, space/tab to
+// select the highlighted item (file or directory), or s to select the current
+// directory.
 // Returns ErrCancelled if the user exits without selecting.
 func PickAny(opts ...Option) (string, error) {
 	o := DefaultOptions()
