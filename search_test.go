@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -32,16 +32,16 @@ func TestSearchFiltersEntries(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Press '/' to start search.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 
 	// Type "alpha".
 	for _, r := range "alpha" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go to be visible during search")
 	}
@@ -61,17 +61,17 @@ func TestSearchEscRestoresAll(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Start search and type something.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
 	m = updated
 
 	// Press esc to cancel search.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = updated
 
 	// All entries should be restored.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go after cancelling search")
 	}
@@ -88,19 +88,19 @@ func TestSearchEnterAcceptsFiltered(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "beta".
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 	for _, r := range "beta" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
 	// Press enter to accept filtered results.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	// Should only show beta.go.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "beta.go") {
 		t.Error("expected beta.go after accepting search")
 	}
@@ -118,25 +118,25 @@ func TestSearchBackspaceWidensResults(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "alph" — only alpha.go matches.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 	for _, r := range "alph" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "alto.go") {
 		t.Error("alto.go should be hidden when searching 'alph'")
 	}
 
 	// Backspace twice to "al" — both alpha.go and alto.go contain "al".
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = updated
 
-	view = m.View()
+	view = plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go with search 'al'")
 	}
@@ -157,14 +157,14 @@ func TestSearchCaseInsensitive(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "readme" (lowercase) should match both.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 	for _, r := range "readme" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "README.md") {
 		t.Error("expected README.md to match case-insensitive search")
 	}
@@ -184,17 +184,17 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Start search.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 
 	// Type a character then backspace to empty.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = updated
 
 	// All entries should be visible with empty search term.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") || !strings.Contains(view, "beta.go") {
 		t.Error("expected all entries visible with empty search term")
 	}
@@ -203,10 +203,10 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 // typeSearch starts a search and types the given term into the model.
 func typeSearch(t *testing.T, m finder.Model, term string) finder.Model {
 	t.Helper()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated
 	for _, r := range term {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 	return m
@@ -221,7 +221,7 @@ func TestFuzzySearchRanksContiguousHigher(t *testing.T) {
 	m := setupSearchModel(t, dir)
 	m = typeSearch(t, m, "cfg")
 
-	view := m.View()
+	view := plainView(m)
 	cfgIdx := strings.Index(view, "cfg.go")
 	configIdx := strings.Index(view, "config.go")
 
@@ -244,7 +244,7 @@ func TestFuzzySearchMatchesSubsequence(t *testing.T) {
 	m := setupSearchModel(t, dir)
 	m = typeSearch(t, m, "ago")
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go to match subsequence 'ago' with fuzzy search")
 	}
@@ -268,7 +268,7 @@ func TestSubstringSearchOptOut(t *testing.T) {
 
 	// With substring matching, "ago" is NOT a substring of "alpha.go".
 	m = typeSearch(t, m, "ago")
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "alpha.go") {
 		t.Error("substring opt-out should not match 'ago' against alpha.go")
 	}
@@ -279,17 +279,17 @@ func TestCreateFileTrailingSlashCreatesDir(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' to start new file prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
 	// Type "mydir/" — trailing slash means create directory.
 	for _, r := range "mydir/" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
 	// Press enter.
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after creating")
@@ -318,12 +318,12 @@ func TestSearchAcceptsSpace(t *testing.T) {
 	m = updated
 
 	m = typeSearch(t, m, "my")
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "/my n_") {
 		t.Errorf("expected search prompt to show the space:\n%s", view)
 	}

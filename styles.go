@@ -1,6 +1,6 @@
 package finder
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 // Styles holds all visual styles for the picker UI.
 type Styles struct {

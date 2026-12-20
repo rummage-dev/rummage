@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing/fstest"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/lipgloss/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 

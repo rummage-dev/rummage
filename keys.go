@@ -1,6 +1,6 @@
 package finder
 
-import "github.com/charmbracelet/bubbles/key"
+import "charm.land/bubbles/v2/key"
 
 // KeyMap defines all keybindings for the file picker.
 type KeyMap struct {
@@ -68,7 +68,7 @@ func DefaultKeyMap() KeyMap {
 			key.WithHelp("s", "select current directory"),
 		),
 		Toggle: key.NewBinding(
-			key.WithKeys(" ", "tab"),
+			key.WithKeys("space", "tab"),
 			key.WithHelp("space/tab", "toggle selection"),
 		),
 		ToggleAll: key.NewBinding(

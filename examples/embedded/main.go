@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -41,7 +41,7 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Let the parent always quit on ctrl+c, even while the picker is active.
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyCtrlC {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
 		return m, tea.Quit
 	}
 
@@ -68,15 +68,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
+	var v tea.View
 	if m.picking {
-		return m.picker.View()
+		v.SetContent(m.picker.View())
 	}
-	return ""
+	v.AltScreen = true
+	return v
 }
 
 func main() {
-	p := tea.NewProgram(initialModel(), tea.WithAltScreen())
+	p := tea.NewProgram(initialModel())
 	final, err := p.Run()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

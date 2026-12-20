@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/sahilm/fuzzy"
 	"golang.org/x/term"
 )
@@ -301,7 +301,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.clipPreview()
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.Done() {
 			return m, nil
 		}
@@ -326,7 +326,7 @@ func (m Model) currentPath() string {
 	return ""
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
@@ -446,7 +446,7 @@ func (m Model) handleSelectDir() (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleSelectionKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+func (m Model) handleSelectionKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if len(m.entries) == 0 {
 		return m, nil
 	}
@@ -520,8 +520,8 @@ func (m Model) handleSelectionKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleSearchKey(msg tea.KeyMsg) (Model, tea.Cmd) {
-	switch msg.Type {
+func (m Model) handleSearchKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEscape:
 		m.searching = false
 		m.searchTerm = ""
@@ -550,22 +550,18 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.filterEntries()
 		return m, nil
 
-	case tea.KeyRunes:
-		m.searchTerm += string(msg.Runes)
-		m.filterEntries()
-		return m, nil
-
-	case tea.KeySpace:
-		m.searchTerm += " "
-		m.filterEntries()
+	default:
+		if msg.Text != "" {
+			m.searchTerm += msg.Text
+			m.filterEntries()
+		}
 		return m, nil
 	}
-	return m, nil
 }
 
 // handleInputKey processes keyboard input during interactive prompts
 // (new file, new folder, confirm delete).
-func (m Model) handleInputKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+func (m Model) handleInputKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch m.inputMode {
 	case inputNewFile, inputNewFolder:
 		return m.handleCreateInput(msg)
@@ -575,8 +571,8 @@ func (m Model) handleInputKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleCreateInput(msg tea.KeyMsg) (Model, tea.Cmd) {
-	switch msg.Type {
+func (m Model) handleCreateInput(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEscape:
 		m.inputMode = inputNone
 		m.inputText = ""
@@ -632,20 +628,15 @@ func (m Model) handleCreateInput(msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 
 	default:
-		switch msg.Type {
-		case tea.KeyRunes:
-			m.inputText += string(msg.Runes)
-		case tea.KeySpace:
-			m.inputText += " "
-		}
+		m.inputText += msg.Text
 		return m, nil
 	}
 }
 
-func (m Model) handleDeleteConfirm(msg tea.KeyMsg) (Model, tea.Cmd) {
+func (m Model) handleDeleteConfirm(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m.inputMode = inputNone
 
-	if msg.Type == tea.KeyRunes && len(msg.Runes) > 0 && (msg.Runes[0] == 'y' || msg.Runes[0] == 'Y') {
+	if msg.Text == "y" || msg.Text == "Y" {
 		w, ok := m.fsys.(WritableFileSystem)
 		if !ok {
 			m.statusMsg = readOnlyMsg

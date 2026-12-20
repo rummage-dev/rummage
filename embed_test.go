@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -38,7 +38,7 @@ func TestEmbeddedSelectEmitsDoneMsgNotQuit(t *testing.T) {
 		t.Fatalf("expected StateBrowsing before selection, got %v", m.State())
 	}
 
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	if m.State() != finder.StateSelected {
@@ -72,7 +72,7 @@ func TestEmbeddedCancel(t *testing.T) {
 	createFile(t, dir, "a.txt", "x")
 
 	m := loadEmbedded(t, dir)
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	m = updated
 
 	if m.State() != finder.StateCancelled {
@@ -95,12 +95,12 @@ func TestEmbeddedMultiSelect(t *testing.T) {
 	m := loadEmbedded(t, dir, finder.WithMode(finder.ModeMultiple))
 
 	// Toggle both files, then confirm with enter.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated
 
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	if m.State() != finder.StateSelected {
@@ -120,12 +120,12 @@ func TestEmbeddedViewRendersAfterDone(t *testing.T) {
 	createFile(t, dir, "target.txt", "data")
 
 	m := loadEmbedded(t, dir, finder.WithMode(finder.ModeFile))
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	// Embedded picker does not blank its view on completion; the parent
 	// controls when to stop rendering it.
-	if m.View() == "" {
+	if plainView(m) == "" {
 		t.Error("embedded picker should still render its view after selection")
 	}
 }
@@ -142,7 +142,7 @@ func TestStandaloneStillSelects(t *testing.T) {
 	updated, _ := m.Update(m.Init()())
 	m = updated
 
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	if m.State() != finder.StateSelected {
@@ -172,13 +172,13 @@ func TestNewTitleFollowsMode(t *testing.T) {
 		{finder.ModeMultiple, "Select files"},
 	}
 	for _, c := range cases {
-		view := loadEmbedded(t, dir, finder.WithMode(c.mode)).View()
+		view := plainView(loadEmbedded(t, dir, finder.WithMode(c.mode)))
 		if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, c.want) {
 			t.Errorf("mode %v: title line %q, want it to contain %q", c.mode, title, c.want)
 		}
 	}
 
-	view := loadEmbedded(t, dir, finder.WithTitle("Custom title"), finder.WithMode(finder.ModeFolder)).View()
+	view := plainView(loadEmbedded(t, dir, finder.WithTitle("Custom title"), finder.WithMode(finder.ModeFolder)))
 	if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, "Custom title") {
 		t.Errorf("explicit WithTitle was overridden: title line %q", title)
 	}
@@ -195,7 +195,7 @@ func TestWithEmbeddedOnNewModel(t *testing.T) {
 	updated, _ := m.Update(m.Init()())
 	m = updated
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	done, ok := drainDone(t, cmd)
 	if !ok {
 		t.Fatal("expected a DoneMsg from a NewModel built with WithEmbedded(true)")
@@ -206,33 +206,33 @@ func TestWithEmbeddedOnNewModel(t *testing.T) {
 }
 
 func TestEmbeddedIgnoresKeysAfterDone(t *testing.T) {
-	keys := []tea.KeyMsg{
-		{Type: tea.KeyDown},
-		{Type: tea.KeyUp},
-		{Type: tea.KeyEnd},
-		{Type: tea.KeyHome},
-		{Type: tea.KeyEnter},
-		{Type: tea.KeySpace},
-		{Type: tea.KeyRight},
-		{Type: tea.KeyLeft},
-		{Type: tea.KeyRunes, Runes: []rune{'s'}},
-		{Type: tea.KeyRunes, Runes: []rune{'q'}},
-		{Type: tea.KeyRunes, Runes: []rune{'.'}},
-		{Type: tea.KeyRunes, Runes: []rune{'d'}},
-		{Type: tea.KeyRunes, Runes: []rune{'y'}},
-		{Type: tea.KeyRunes, Runes: []rune{'n'}},
-		{Type: tea.KeyRunes, Runes: []rune{'x'}},
-		{Type: tea.KeyEnter},
-		{Type: tea.KeyRunes, Runes: []rune{'/'}},
+	keys := []tea.KeyPressMsg{
+		{Code: tea.KeyDown},
+		{Code: tea.KeyUp},
+		{Code: tea.KeyEnd},
+		{Code: tea.KeyHome},
+		{Code: tea.KeyEnter},
+		{Code: tea.KeySpace, Text: " "},
+		{Code: tea.KeyRight},
+		{Code: tea.KeyLeft},
+		{Code: 's', Text: "s"},
+		{Code: 'q', Text: "q"},
+		{Code: '.', Text: "."},
+		{Code: 'd', Text: "d"},
+		{Code: 'y', Text: "y"},
+		{Code: 'n', Text: "n"},
+		{Code: 'x', Text: "x"},
+		{Code: tea.KeyEnter},
+		{Code: '/', Text: "/"},
 	}
 
 	finishes := []struct {
 		name  string
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		state finder.State
 	}{
-		{"selected", tea.KeyMsg{Type: tea.KeyEnter}, finder.StateSelected},
-		{"cancelled", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}, finder.StateCancelled},
+		{"selected", tea.KeyPressMsg{Code: tea.KeyEnter}, finder.StateSelected},
+		{"cancelled", tea.KeyPressMsg{Code: 'q', Text: "q"}, finder.StateCancelled},
 	}
 	for _, f := range finishes {
 		t.Run(f.name, func(t *testing.T) {
@@ -242,7 +242,7 @@ func TestEmbeddedIgnoresKeysAfterDone(t *testing.T) {
 			createFile(t, dir, "b.txt", "x")
 
 			m := loadEmbedded(t, dir, finder.WithMode(finder.ModeAny), finder.WithInteractive(true))
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			m = updated
 			updated, cmd := m.Update(f.key)
 			m = updated
@@ -281,14 +281,14 @@ func TestEmbeddedIgnoresDirReadAfterDone(t *testing.T) {
 	createFile(t, dir, "z.txt", "x")
 
 	m := loadEmbedded(t, dir, finder.WithMode(finder.ModeFile))
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated
-	updated, pending := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'.'}})
+	updated, pending := m.Update(tea.KeyPressMsg{Code: '.', Text: "."})
 	m = updated
 	if pending == nil {
 		t.Fatal("expected toggling hidden files to start a directory read")
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 	want := m.SelectedPath()
 	if want == "" {
@@ -310,13 +310,13 @@ func TestEmbeddedAppliesWindowSizeAfterDone(t *testing.T) {
 	createFile(t, dir, "a.txt", "x")
 
 	m := loadEmbedded(t, dir)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
-	before := m.View()
+	before := plainView(m)
 
 	updated, _ = m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
 	m = updated
-	if m.View() == before {
+	if plainView(m) == before {
 		t.Error("window size after done was not applied")
 	}
 }

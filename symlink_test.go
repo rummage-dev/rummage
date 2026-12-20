@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -34,7 +34,7 @@ func TestExpandSymlinksStartDir(t *testing.T) {
 	m = updated
 
 	// The view should show the real path, not the symlink path.
-	view := m.View()
+	view := plainView(m)
 	if filepath.Clean(realDir) == filepath.Clean(linkPath) {
 		t.Skip("real dir and link path are the same")
 	}
@@ -74,7 +74,7 @@ func TestExpandSymlinksBackNavigation(t *testing.T) {
 	m = updated
 
 	// Press esc to go back — should go to realBase, NOT linkParent.
-	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = updated
 
 	if cmd == nil {
@@ -87,7 +87,7 @@ func TestExpandSymlinksBackNavigation(t *testing.T) {
 	m = updated
 
 	// The view should show realBase as the current path.
-	view := m.View()
+	view := plainView(m)
 	realBaseAbs := resolveExpected(t, realBase)
 	if !containsPath(view, realBaseAbs) {
 		t.Errorf("expected real parent %s in view after esc, got:\n%s", realBaseAbs, view)
@@ -123,7 +123,7 @@ func TestNoExpandSymlinksDefault(t *testing.T) {
 	m = updated
 
 	// The view should show the symlink path, not the resolved path.
-	view := m.View()
+	view := plainView(m)
 	linkAbs, _ := filepath.Abs(linkPath)
 	if !containsPath(view, linkAbs) {
 		t.Errorf("expected symlink path %s in view, got:\n%s", linkAbs, view)

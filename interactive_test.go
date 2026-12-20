@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -29,23 +29,23 @@ func TestInteractiveCreateFile(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' to start new file prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
 	// View should show the new file prompt.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "New file:") {
 		t.Fatalf("expected 'New file:' prompt, got:\n%s", view)
 	}
 
 	// Type a file name.
 	for _, r := range "test.txt" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
 	// Press enter to create.
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	// Should have triggered a readDir.
@@ -67,7 +67,7 @@ func TestInteractiveCreateFile(t *testing.T) {
 	selected := m.SelectedPath()
 	_ = selected
 	// Verify by checking the view contains the file.
-	view = m.View()
+	view = plainView(m)
 	if !strings.Contains(view, "test.txt") {
 		t.Errorf("expected test.txt in listing, got:\n%s", view)
 	}
@@ -78,22 +78,22 @@ func TestInteractiveCreateFolder(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'N' to start new folder prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'N'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'N', Text: "N"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "New folder:") {
 		t.Fatalf("expected 'New folder:' prompt, got:\n%s", view)
 	}
 
 	// Type a folder name.
 	for _, r := range "mydir" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
 	// Press enter to create.
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after creating folder")
@@ -115,16 +115,16 @@ func TestInteractiveDeleteFile(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'd' to start delete confirmation.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "Delete") || !strings.Contains(view, "(y/n)") {
 		t.Fatalf("expected delete confirmation prompt, got:\n%s", view)
 	}
 
 	// Press 'y' to confirm.
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after deleting")
@@ -144,9 +144,9 @@ func TestInteractiveDeleteFolder(t *testing.T) {
 
 	// Cursor should be on the directory (sorted first).
 	// Press 'd' then 'y'.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after deleting folder")
@@ -164,9 +164,9 @@ func TestInteractiveDeleteCancelled(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'd' then 'n' to cancel.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated
-	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	// File should still exist.
 	if _, err := os.Stat(filepath.Join(dir, "safe.txt")); err != nil {
@@ -179,13 +179,13 @@ func TestInteractiveCreateCancelled(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' then esc to cancel.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = updated
 
 	// Should be back to normal mode, no prompt visible.
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "New file:") {
 		t.Error("prompt should be dismissed after esc")
 	}
@@ -206,10 +206,10 @@ func TestInteractiveDisabledByDefault(t *testing.T) {
 	m = updated
 
 	// Press 'n' — should not enter input mode.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "New file:") {
 		t.Error("interactive actions should be disabled when Interactive is false")
 	}
@@ -221,16 +221,16 @@ func TestInteractiveCreateDuplicateShowsError(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Try to create a file with the same name.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 	for _, r := range "exists.txt" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "Error:") {
 		t.Errorf("expected error message for duplicate file, got:\n%s", view)
 	}
@@ -241,16 +241,16 @@ func TestInteractiveCreateEmptyName(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' then immediately enter (empty name).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated
 
 	// Should dismiss prompt, no command fired.
 	if cmd != nil {
 		t.Error("empty name should not trigger a create")
 	}
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "New file:") {
 		t.Error("prompt should be dismissed after empty enter")
 	}
@@ -261,22 +261,22 @@ func TestInteractiveCreateWithSpace(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' to start new file prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
 	// Type "my file" using runes and space key.
 	for _, r := range "my" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = updated
 	for _, r := range "file" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir after creating file with space in name")
@@ -291,15 +291,15 @@ func TestInteractiveCreateBackspace(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n', type "abc", backspace, then enter -> creates "ab".
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 	for _, r := range "abc" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = updated
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir after create")
@@ -314,13 +314,13 @@ func TestInteractiveTrailingSlashOnlyDismisses(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n', type "///", enter -> should dismiss (empty after trim).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 	for _, r := range "///" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd != nil {
 		t.Error("trailing-slash-only name should not create anything")
@@ -346,7 +346,7 @@ func TestInteractiveFolderModeNoNewFile(t *testing.T) {
 	m := setupInteractiveFolderModel(t, dir)
 
 	// Help bar should not show "new file".
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "new file") {
 		t.Errorf("folder mode should not show 'new file' in help, got:\n%s", view)
 	}
@@ -360,10 +360,10 @@ func TestInteractiveFolderModeNoNewFile(t *testing.T) {
 	}
 
 	// Press 'n' — should open new folder prompt (not new file).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated
 
-	view = m.View()
+	view = plainView(m)
 	if strings.Contains(view, "New file:") {
 		t.Error("folder mode should not show 'New file:' prompt")
 	}
@@ -377,21 +377,21 @@ func TestInteractiveFolderModeAllowsNewFolder(t *testing.T) {
 	m := setupInteractiveFolderModel(t, dir)
 
 	// Press 'N' to start new folder prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'N'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'N', Text: "N"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "New folder:") {
 		t.Fatalf("folder mode should allow creating folders, got:\n%s", view)
 	}
 
 	// Type folder name and create it.
 	for _, r := range "subdir" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated
 	}
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after creating folder")
@@ -412,9 +412,9 @@ func TestInteractiveFolderModeAllowsDelete(t *testing.T) {
 	m := setupInteractiveFolderModel(t, dir)
 
 	// Press 'd' then 'y' to delete.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after deleting folder")
@@ -430,10 +430,10 @@ func TestInteractiveDeleteOnEmptyDir(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'd' on empty dir should not enter delete mode.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "Delete") && strings.Contains(view, "(y/n)") {
 		t.Error("should not show delete prompt on empty directory")
 	}

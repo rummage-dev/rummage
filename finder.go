@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // ErrCancelled is returned when the user cancels the picker without selecting.
@@ -146,12 +146,14 @@ func (p program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-func (p program) View() string {
-	return p.m.View()
+func (p program) View() tea.View {
+	v := tea.NewView(p.m.View())
+	v.AltScreen = true
+	return v
 }
 
 func runPicker(opts Options) ([]string, error) {
-	p := tea.NewProgram(program{m: NewModel(opts)}, tea.WithAltScreen())
+	p := tea.NewProgram(program{m: NewModel(opts)})
 	finalModel, err := p.Run()
 	if err != nil {
 		return nil, fmt.Errorf("picker error: %w", err)

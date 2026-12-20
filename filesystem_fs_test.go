@@ -7,7 +7,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -44,10 +45,16 @@ func send(t *testing.T, m finder.Model, msg tea.Msg) finder.Model {
 	return m
 }
 
+// plainView renders m without its styling. Lip Gloss always emits SGR
+// sequences, which would otherwise split text such as match-highlighted names.
+func plainView(m finder.Model) string {
+	return ansi.Strip(m.View())
+}
+
 func TestFSNavigationAndSelection(t *testing.T) {
 	m := newFSModel(t, sampleFS(), finder.ModeFile, false)
 
-	view := m.View()
+	view := plainView(m)
 	for _, want := range []string{"alpha.go", "beta.txt", "sub/"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("root view missing %q:\n%s", want, view)
@@ -55,8 +62,8 @@ func TestFSNavigationAndSelection(t *testing.T) {
 	}
 
 	// "sub" sorts first (directories before files); navigate into it.
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyRight})
-	view = m.View()
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
+	view = plainView(m)
 	if !strings.Contains(view, "inner.go") {
 		t.Errorf("expected inner.go after entering sub:\n%s", view)
 	}
@@ -65,7 +72,7 @@ func TestFSNavigationAndSelection(t *testing.T) {
 	}
 
 	// Select the file.
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := m.SelectedPath(); got != "sub/inner.go" {
 		t.Errorf("expected selection sub/inner.go, got %q", got)
 	}
@@ -74,13 +81,13 @@ func TestFSNavigationAndSelection(t *testing.T) {
 func TestFSBackNavigation(t *testing.T) {
 	m := newFSModel(t, sampleFS(), finder.ModeFile, false)
 
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyRight}) // into sub
-	if !strings.Contains(m.View(), "/sub") {
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyRight}) // into sub
+	if !strings.Contains(plainView(m), "/sub") {
 		t.Fatal("expected to be inside sub")
 	}
 
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyEscape}) // back to root
-	view := m.View()
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyEscape}) // back to root
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") || !strings.Contains(view, "sub/") {
 		t.Errorf("expected root contents after going back:\n%s", view)
 	}
@@ -91,8 +98,8 @@ func TestFSReadOnlyInteractiveDegrades(t *testing.T) {
 
 	// 'n' would normally open the new-file prompt; on a read-only FS it must
 	// not, and should report the read-only status instead.
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	view := m.View()
+	m = send(t, m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+	view := plainView(m)
 	if strings.Contains(view, "New file:") {
 		t.Error("read-only FS should not open the new-file prompt")
 	}
@@ -106,7 +113,7 @@ func TestFSFuzzySearch(t *testing.T) {
 
 	// "aph" is a fuzzy subsequence of alpha.go but not beta.txt.
 	m = typeSearch(t, m, "aph")
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go to fuzzy-match 'aph' on a custom FS")
 	}
@@ -124,8 +131,8 @@ func TestFSPreviewReadsFile(t *testing.T) {
 	m = send(t, m, m.Init()())
 
 	// Entries are sub/, alpha.go, beta.txt; move off the directory onto alpha.go.
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
-	if view := m.View(); !strings.Contains(view, "package main") {
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if view := plainView(m); !strings.Contains(view, "package main") {
 		t.Errorf("expected alpha.go contents in the preview pane:\n%s", view)
 	}
 }
@@ -182,7 +189,7 @@ func startDir(t *testing.T, opts finder.Options) string {
 	opts.Mode = finder.ModeAny
 	m := finder.NewModel(opts)
 	m = send(t, m, m.Init()())
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	m = send(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
 	return m.SelectedPath()
 }
 
@@ -231,8 +238,8 @@ func TestCustomFSAbsoluteStartDirNavigation(t *testing.T) {
 		t.Fatalf("reading the start directory: %v", err)
 	}
 
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := m.SelectedPath(); got != "/home/user/notes.txt" {
 		t.Errorf("selected %q, want /home/user/notes.txt", got)
 	}

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -38,7 +38,7 @@ func TestPreviewOffByDefault(t *testing.T) {
 	opts.StartDir = dir
 	m := loadPreview(t, opts, 120, 40)
 
-	if strings.Contains(m.View(), "SECRET_PREVIEW_BODY") {
+	if strings.Contains(plainView(m), "SECRET_PREVIEW_BODY") {
 		t.Error("file contents should not appear when preview is disabled")
 	}
 }
@@ -49,8 +49,8 @@ func TestPreviewTextFile(t *testing.T) {
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
 
-	if !strings.Contains(m.View(), "SECRET_PREVIEW_BODY") {
-		t.Errorf("expected file head in preview pane:\n%s", m.View())
+	if !strings.Contains(plainView(m), "SECRET_PREVIEW_BODY") {
+		t.Errorf("expected file head in preview pane:\n%s", plainView(m))
 	}
 }
 
@@ -60,13 +60,13 @@ func TestPreviewUpdatesOnCursorMove(t *testing.T) {
 	createFile(t, dir, "b.txt", "BBB_BODY")
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
-	if !strings.Contains(m.View(), "AAA_BODY") {
-		t.Fatalf("expected first file's preview:\n%s", m.View())
+	if !strings.Contains(plainView(m), "AAA_BODY") {
+		t.Fatalf("expected first file's preview:\n%s", plainView(m))
 	}
 
 	// Move down to b.txt.
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
-	view := m.View()
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	view := plainView(m)
 	if !strings.Contains(view, "BBB_BODY") {
 		t.Errorf("expected preview to update to second file:\n%s", view)
 	}
@@ -84,8 +84,8 @@ func TestPreviewDirectoryListing(t *testing.T) {
 
 	// Cursor starts on "sub/" (directories sort first); its preview lists
 	// the child.
-	if !strings.Contains(m.View(), "CHILD_ENTRY.txt") {
-		t.Errorf("expected directory listing in preview:\n%s", m.View())
+	if !strings.Contains(plainView(m), "CHILD_ENTRY.txt") {
+		t.Errorf("expected directory listing in preview:\n%s", plainView(m))
 	}
 }
 
@@ -95,8 +95,8 @@ func TestPreviewBinaryFile(t *testing.T) {
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
 
-	if !strings.Contains(m.View(), "(binary file)") {
-		t.Errorf("expected binary-file notice in preview:\n%s", m.View())
+	if !strings.Contains(plainView(m), "(binary file)") {
+		t.Errorf("expected binary-file notice in preview:\n%s", plainView(m))
 	}
 }
 
@@ -110,8 +110,8 @@ func TestPreviewCustomFunc(t *testing.T) {
 	}
 	m := loadPreview(t, opts, 120, 40)
 
-	if !strings.Contains(m.View(), "CUSTOM::note.txt") {
-		t.Errorf("expected custom preview output:\n%s", m.View())
+	if !strings.Contains(plainView(m), "CUSTOM::note.txt") {
+		t.Errorf("expected custom preview output:\n%s", plainView(m))
 	}
 }
 
@@ -122,8 +122,8 @@ func TestPreviewEnabledByOptions(t *testing.T) {
 	opts := finder.DefaultOptions()
 	opts.StartDir = dir
 	finder.WithPreview(true)(&opts)
-	if m := loadPreview(t, opts, 120, 40); !strings.Contains(m.View(), "SECRET_PREVIEW_BODY") {
-		t.Errorf("WithPreview(true) should show the built-in preview:\n%s", m.View())
+	if m := loadPreview(t, opts, 120, 40); !strings.Contains(plainView(m), "SECRET_PREVIEW_BODY") {
+		t.Errorf("WithPreview(true) should show the built-in preview:\n%s", plainView(m))
 	}
 
 	opts = finder.DefaultOptions()
@@ -131,8 +131,8 @@ func TestPreviewEnabledByOptions(t *testing.T) {
 	finder.WithPreviewFunc(func(e finder.FileEntry, _, _ int) string {
 		return "OPTION_PREVIEW::" + e.Name
 	})(&opts)
-	if m := loadPreview(t, opts, 120, 40); !strings.Contains(m.View(), "OPTION_PREVIEW::note.txt") {
-		t.Errorf("WithPreviewFunc should enable the pane and use the custom renderer:\n%s", m.View())
+	if m := loadPreview(t, opts, 120, 40); !strings.Contains(plainView(m), "OPTION_PREVIEW::note.txt") {
+		t.Errorf("WithPreviewFunc should enable the pane and use the custom renderer:\n%s", plainView(m))
 	}
 }
 
@@ -145,10 +145,10 @@ func TestPreviewStableHeight(t *testing.T) {
 	createFile(t, dir, "b_short.txt", "one line")
 
 	m := loadPreview(t, previewOpts(dir), 100, 24)
-	tall := strings.Count(m.View(), "\n") // cursor on a_long.txt
+	tall := strings.Count(plainView(m), "\n") // cursor on a_long.txt
 
-	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
-	short := strings.Count(m.View(), "\n") // cursor on b_short.txt
+	m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	short := strings.Count(plainView(m), "\n") // cursor on b_short.txt
 
 	if tall != short {
 		t.Errorf("view height changed with selection (%d vs %d lines) — preview pane is jumping", tall, short)
@@ -170,16 +170,16 @@ func TestPreviewFitsTerminalWhileScrolling(t *testing.T) {
 	const height = 24
 	m := loadPreview(t, previewOpts(dir), 60, height) // narrow → help bar wraps
 
-	first := strings.Count(m.View(), "\n") + 1
+	first := strings.Count(plainView(m), "\n") + 1
 	for i := 0; i < 40; i++ {
-		n := strings.Count(m.View(), "\n") + 1
+		n := strings.Count(plainView(m), "\n") + 1
 		if n > height {
 			t.Fatalf("frame %d is %d lines, exceeds terminal height %d (would scroll/jump)", i, n, height)
 		}
 		if n != first {
 			t.Fatalf("frame %d height %d != initial %d (layout jumping)", i, n, first)
 		}
-		m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
+		m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 }
 
@@ -200,7 +200,7 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 		m := loadPreview(t, opts, s.w, s.h)
 
 		for i := 0; i < 40; i++ {
-			lines := strings.Split(m.View(), "\n")
+			lines := strings.Split(plainView(m), "\n")
 			if len(lines) > s.h {
 				t.Errorf("%dx%d frame %d: %d rows exceeds height %d", s.w, s.h, i, len(lines), s.h)
 			}
@@ -209,7 +209,7 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 					t.Errorf("%dx%d frame %d: line width %d exceeds %d: %q", s.w, s.h, i, w, s.w, ln)
 				}
 			}
-			m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
+			m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 		}
 	}
 }
@@ -221,7 +221,7 @@ func TestPreviewHiddenOnNarrowTerminal(t *testing.T) {
 	// Width below previewMinTotalWidth (80) — pane must be suppressed.
 	m := loadPreview(t, previewOpts(dir), 50, 40)
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "SECRET_PREVIEW_BODY") {
 		t.Error("preview should be hidden on a narrow terminal")
 	}
@@ -247,12 +247,12 @@ func TestPreviewShowsPlaceholderWhileLoading(t *testing.T) {
 	createFile(t, dir, "b.txt", "BBB_BODY")
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated
 	if cmd == nil {
 		t.Fatal("expected a command loading the preview")
 	}
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "Loading…") {
 		t.Errorf("expected the placeholder before the preview arrives:\n%s", view)
 	}
@@ -262,7 +262,7 @@ func TestPreviewShowsPlaceholderWhileLoading(t *testing.T) {
 
 	updated, _ = m.Update(cmd())
 	m = updated
-	view = m.View()
+	view = plainView(m)
 	if !strings.Contains(view, "BBB_BODY") || strings.Contains(view, "Loading…") {
 		t.Errorf("expected the loaded preview to replace the placeholder:\n%s", view)
 	}
@@ -274,21 +274,21 @@ func TestPreviewDropsStaleResult(t *testing.T) {
 	createFile(t, dir, "b.txt", "BBB_BODY")
 
 	m := loadPreview(t, previewOpts(dir), 120, 40)
-	updated, loadB := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, loadB := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated
-	updated, loadA := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, loadA := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m = updated
 
 	// b.txt's preview arrives after the cursor has moved back to a.txt.
 	updated, _ = m.Update(loadB())
 	m = updated
-	if view := m.View(); strings.Contains(view, "BBB_BODY") {
+	if view := plainView(m); strings.Contains(view, "BBB_BODY") {
 		t.Fatalf("stale preview for b.txt was shown while a.txt is highlighted:\n%s", view)
 	}
 
 	updated, _ = m.Update(loadA())
 	m = updated
-	if view := m.View(); !strings.Contains(view, "AAA_BODY") {
+	if view := plainView(m); !strings.Contains(view, "AAA_BODY") {
 		t.Errorf("expected a.txt's preview:\n%s", view)
 	}
 }
@@ -322,7 +322,7 @@ func TestPreviewResizeReloadsOnlyWhenGrowing(t *testing.T) {
 		if cmd != nil {
 			t.Errorf("resize to %dx%d returned a command", s.w, s.h)
 		}
-		if view := m.View(); !strings.Contains(view, "NOTE_BODY") {
+		if view := plainView(m); !strings.Contains(view, "NOTE_BODY") {
 			t.Errorf("expected the cached preview after resizing to %dx%d:\n%s", s.w, s.h, view)
 		}
 	}
@@ -338,7 +338,7 @@ func TestPreviewLoadsWhenPaneAppears(t *testing.T) {
 	m := loadPreview(t, previewOpts(dir), 50, 40)
 	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 
-	if view := m.View(); !strings.Contains(view, "SECRET_PREVIEW_BODY") {
+	if view := plainView(m); !strings.Contains(view, "SECRET_PREVIEW_BODY") {
 		t.Errorf("expected the preview once the terminal is wide enough:\n%s", view)
 	}
 }
@@ -357,7 +357,7 @@ func TestPreviewFuncRunsInCommand(t *testing.T) {
 	m := loadPreview(t, opts, 120, 40)
 	calls = 0
 
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated
 	if calls != 0 {
 		t.Fatalf("PreviewFunc ran inside Update (%d calls)", calls)
@@ -371,7 +371,7 @@ func TestPreviewFuncRunsInCommand(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("expected PreviewFunc to run once in the command, got %d calls", calls)
 	}
-	if view := m.View(); !strings.Contains(view, "CUSTOM::b.txt") {
+	if view := plainView(m); !strings.Contains(view, "CUSTOM::b.txt") {
 		t.Errorf("expected the custom preview:\n%s", view)
 	}
 }
@@ -396,7 +396,7 @@ func TestPreviewDropsOlderResultForSamePath(t *testing.T) {
 	updated, _ = m.Update(older)
 	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "OLD_BODY") {
 		t.Fatalf("an older preview for the same path replaced the latest one:\n%s", view)
 	}
