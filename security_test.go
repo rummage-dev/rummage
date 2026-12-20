@@ -1,11 +1,14 @@
 package finder_test
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	tea "github.com/charmbracelet/bubbletea"
 	finder "github.com/rummage-dev/rummage"
@@ -146,4 +149,196 @@ func TestViewSanitizesRawC1InPreviewContent(t *testing.T) {
 	if !strings.Contains(out, "body?2J") {
 		t.Errorf("expected the preview to render with the byte replaced, got:\n%q", out)
 	}
+}
+
+const oscTitle = "\x1b]0;pwned\x07"
+
+// assertNoInjection fails if out carries an OSC introducer, a BEL, or the byte
+// 0x9B (a raw 8-bit CSI, or the tail of an encoded U+009B). SGR is not checked
+// because lipgloss emits it legitimately.
+func assertNoInjection(t *testing.T, what, out string) {
+	t.Helper()
+	for _, bad := range []string{"\x1b]", "\x07", "\x9b"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("%s leaked %q:\n%q", what, bad, out)
+		}
+	}
+}
+
+// hostileFS is a writable FileSystem over a MapFS whose breadcrumb and failures
+// echo attacker-controlled text, as a custom backend might. MapFS accepts names
+// containing ESC and BEL, so these cases run on every OS.
+type hostileFS struct {
+	fstest.MapFS
+	err error // returned by every write and by ReadDir below the root
+}
+
+func (h hostileFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if h.err != nil && name != "." {
+		return nil, h.err
+	}
+	return h.MapFS.ReadDir(name)
+}
+
+func (hostileFS) Parent(p string) string         { return path.Dir(p) }
+func (hostileFS) Base(p string) string           { return path.Base(p) }
+func (hostileFS) Join(dir, name string) string   { return path.Join(dir, name) }
+func (hostileFS) Display(p string) string        { return "/" + oscTitle + "/" + p }
+func (hostileFS) Root() string                   { return "." }
+func (h hostileFS) CreateFile(_, _ string) error { return h.err }
+func (h hostileFS) CreateDir(_, _ string) error  { return h.err }
+func (h hostileFS) Remove(string) error          { return h.err }
+
+func newHostileModel(t *testing.T, h hostileFS, preview bool) finder.Model {
+	t.Helper()
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeAny
+	opts.Interactive = true
+	opts.Preview = preview
+	opts.FS = h
+	m := finder.NewModel(opts)
+	m = send(t, m, m.Init()())
+	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+}
+
+func runes(s string) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func paste(s string) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s), Paste: true}
+}
+
+// TestViewSanitizesCustomDisplay verifies that the breadcrumb from a custom
+// FileSystem.Display is sanitized like an OS path.
+func TestViewSanitizesCustomDisplay(t *testing.T) {
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{"a.txt": {}}}, false)
+	out := m.View()
+	if !strings.Contains(out, "pwned") {
+		t.Fatalf("expected the breadcrumb to render, got:\n%q", out)
+	}
+	assertNoInjection(t, "breadcrumb", out)
+}
+
+// TestViewSanitizesSearchText verifies that typed and bracketed-paste search
+// text is sanitized in the search line.
+func TestViewSanitizesSearchText(t *testing.T) {
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{"a.txt": {}}}, false)
+	m = send(t, m, runes("/"))
+	m = send(t, m, runes("x"+oscTitle))
+	m = send(t, m, paste(oscTitle+"\u009b2J"))
+	out := m.View()
+	if !strings.Contains(out, "x?]0;pwned?") {
+		t.Fatalf("expected the search text to render, got:\n%q", out)
+	}
+	assertNoInjection(t, "search text", out)
+}
+
+// TestViewSanitizesSearchHighlight verifies that entries rendered through the
+// fuzzy-match highlighter are sanitized.
+func TestViewSanitizesSearchHighlight(t *testing.T) {
+	name := "evil" + oscTitle + "\u009b31m.txt"
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{name: {}}}, false)
+	m = send(t, m, runes("/"))
+	m = send(t, m, runes("evil"))
+	out := m.View()
+	if !strings.Contains(out, "evil?]0;pwned?") {
+		t.Fatalf("expected the highlighted entry to render, got:\n%q", out)
+	}
+	assertNoInjection(t, "highlighted entry", out)
+}
+
+// TestViewSanitizesNewEntryInput verifies that the new file and new folder
+// prompts sanitize what the user types or pastes.
+func TestViewSanitizesNewEntryInput(t *testing.T) {
+	for _, tc := range []struct{ key, prompt string }{
+		{"n", "New file:"},
+		{"N", "New folder:"},
+	} {
+		m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{"a.txt": {}}}, false)
+		m = send(t, m, runes(tc.key))
+		m = send(t, m, paste("x"+oscTitle+"\u009b2J"))
+		out := m.View()
+		if !strings.Contains(out, tc.prompt) {
+			t.Fatalf("expected the %q prompt, got:\n%q", tc.prompt, out)
+		}
+		assertNoInjection(t, tc.prompt+" input", out)
+	}
+}
+
+// TestViewSanitizesDeleteFlow verifies that the delete confirmation and the
+// "Deleted:" status message sanitize the entry name.
+func TestViewSanitizesDeleteFlow(t *testing.T) {
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{"evil" + oscTitle + ".txt": {}}}, false)
+	m = send(t, m, runes("d"))
+	out := m.View()
+	if !strings.Contains(out, "Delete ") {
+		t.Fatalf("expected the delete confirmation, got:\n%q", out)
+	}
+	assertNoInjection(t, "delete confirmation", out)
+
+	// Render before the directory re-read, which clears the status line.
+	updated, _ := m.Update(runes("y"))
+	out = updated.(finder.Model).View()
+	if !strings.Contains(out, "Deleted: ") {
+		t.Fatalf("expected the Deleted status, got:\n%q", out)
+	}
+	assertNoInjection(t, "Deleted status", out)
+}
+
+// TestViewSanitizesStatusErrors verifies that "Error: ..." status messages,
+// which embed the backend's error text, are sanitized for both delete and
+// create failures.
+func TestViewSanitizesStatusErrors(t *testing.T) {
+	h := hostileFS{
+		MapFS: fstest.MapFS{"a.txt": {}},
+		err:   &fs.PathError{Op: "write", Path: "evil" + oscTitle, Err: fs.ErrPermission},
+	}
+
+	m := newHostileModel(t, h, false)
+	m = send(t, m, runes("d"))
+	m = send(t, m, runes("y"))
+	out := m.View()
+	if !strings.Contains(out, "Error: ") {
+		t.Fatalf("expected a delete error, got:\n%q", out)
+	}
+	assertNoInjection(t, "delete error", out)
+
+	m = newHostileModel(t, h, false)
+	m = send(t, m, runes("n"))
+	m = send(t, m, runes("x"))
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	out = m.View()
+	if !strings.Contains(out, "Error: ") {
+		t.Fatalf("expected a create error, got:\n%q", out)
+	}
+	assertNoInjection(t, "create error", out)
+}
+
+// TestViewSanitizesDirectoryPreview verifies that the built-in preview of a
+// directory sanitizes its children's names.
+func TestViewSanitizesDirectoryPreview(t *testing.T) {
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{
+		"sub/evil" + oscTitle + ".txt": {},
+		"sub/c1\u009b2J.txt":           {},
+	}}, true)
+	out := m.View()
+	if !strings.Contains(out, "evil?]0;pwned?.txt") {
+		t.Fatalf("expected the directory preview to list the children, got:\n%q", out)
+	}
+	assertNoInjection(t, "directory preview", out)
+}
+
+// TestViewSanitizesPreviewReadError verifies that the "(cannot read: err)"
+// line of the built-in directory preview is sanitized; the error embeds a path.
+func TestViewSanitizesPreviewReadError(t *testing.T) {
+	m := newHostileModel(t, hostileFS{
+		MapFS: fstest.MapFS{"locked/x.txt": {}},
+		err:   &fs.PathError{Op: "open", Path: "locked" + oscTitle, Err: fs.ErrPermission},
+	}, true)
+	out := m.View()
+	if !strings.Contains(out, "cannot read") {
+		t.Fatalf("expected the preview read error, got:\n%q", out)
+	}
+	assertNoInjection(t, "preview read error", out)
 }
