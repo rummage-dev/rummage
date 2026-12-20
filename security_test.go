@@ -21,10 +21,8 @@ import (
 func renderDir(t *testing.T, opts finder.Options) string {
 	t.Helper()
 	m := finder.NewModel(opts)
-	msg := m.Init()()
-	updated, _ := m.Update(msg)
-	updated, _ = updated.(finder.Model).Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	return updated.(finder.Model).View()
+	m = send(t, m, m.Init()())
+	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40}).View()
 }
 
 // TestViewSanitizesMaliciousFilename verifies that a filename carrying terminal

@@ -2,9 +2,11 @@ package finder_test
 
 import (
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -15,10 +17,8 @@ import (
 func loadPreview(t *testing.T, opts finder.Options, w, h int) finder.Model {
 	t.Helper()
 	m := finder.NewModel(opts)
-	updated, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
-	m = updated.(finder.Model)
-	updated, _ = m.Update(m.Init()())
-	return updated.(finder.Model)
+	m = send(t, m, tea.WindowSizeMsg{Width: w, Height: h})
+	return send(t, m, m.Init()())
 }
 
 func previewOpts(dir string) finder.Options {
@@ -65,8 +65,7 @@ func TestPreviewUpdatesOnCursorMove(t *testing.T) {
 	}
 
 	// Move down to b.txt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
 	view := m.View()
 	if !strings.Contains(view, "BBB_BODY") {
 		t.Errorf("expected preview to update to second file:\n%s", view)
@@ -148,8 +147,7 @@ func TestPreviewStableHeight(t *testing.T) {
 	m := loadPreview(t, previewOpts(dir), 100, 24)
 	tall := strings.Count(m.View(), "\n") // cursor on a_long.txt
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(finder.Model)
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
 	short := strings.Count(m.View(), "\n") // cursor on b_short.txt
 
 	if tall != short {
@@ -181,8 +179,7 @@ func TestPreviewFitsTerminalWhileScrolling(t *testing.T) {
 		if n != first {
 			t.Fatalf("frame %d height %d != initial %d (layout jumping)", i, n, first)
 		}
-		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-		m = updated.(finder.Model)
+		m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
 	}
 }
 
@@ -200,11 +197,7 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 	for _, s := range sizes {
 		opts := previewOpts(dir)
 		opts.Title = "Pick a file (→/l to enter dirs, / to search)" // long, multibyte
-		m := finder.NewModel(opts)
-		u, _ := m.Update(tea.WindowSizeMsg{Width: s.w, Height: s.h})
-		m = u.(finder.Model)
-		u, _ = m.Update(m.Init()())
-		m = u.(finder.Model)
+		m := loadPreview(t, opts, s.w, s.h)
 
 		for i := 0; i < 40; i++ {
 			lines := strings.Split(m.View(), "\n")
@@ -216,8 +209,7 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 					t.Errorf("%dx%d frame %d: line width %d exceeds %d: %q", s.w, s.h, i, w, s.w, ln)
 				}
 			}
-			u, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-			m = u.(finder.Model)
+			m = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
 		}
 	}
 }
@@ -235,5 +227,180 @@ func TestPreviewHiddenOnNarrowTerminal(t *testing.T) {
 	}
 	if !strings.Contains(view, "note.txt") {
 		t.Errorf("file list should still render on a narrow terminal:\n%s", view)
+	}
+}
+
+// countingFS counts the files opened through it.
+type countingFS struct {
+	finder.FileSystem
+	opens int
+}
+
+func (c *countingFS) Open(name string) (fs.File, error) {
+	c.opens++
+	return c.FileSystem.Open(name)
+}
+
+func TestPreviewShowsPlaceholderWhileLoading(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "AAA_BODY")
+	createFile(t, dir, "b.txt", "BBB_BODY")
+
+	m := loadPreview(t, previewOpts(dir), 120, 40)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = updated.(finder.Model)
+	if cmd == nil {
+		t.Fatal("expected a command loading the preview")
+	}
+	view := m.View()
+	if !strings.Contains(view, "Loading…") {
+		t.Errorf("expected the placeholder before the preview arrives:\n%s", view)
+	}
+	if strings.Contains(view, "AAA_BODY") || strings.Contains(view, "BBB_BODY") {
+		t.Errorf("expected no file contents before the preview arrives:\n%s", view)
+	}
+
+	updated, _ = m.Update(cmd())
+	m = updated.(finder.Model)
+	view = m.View()
+	if !strings.Contains(view, "BBB_BODY") || strings.Contains(view, "Loading…") {
+		t.Errorf("expected the loaded preview to replace the placeholder:\n%s", view)
+	}
+}
+
+func TestPreviewDropsStaleResult(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "AAA_BODY")
+	createFile(t, dir, "b.txt", "BBB_BODY")
+
+	m := loadPreview(t, previewOpts(dir), 120, 40)
+	updated, loadB := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = updated.(finder.Model)
+	updated, loadA := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m = updated.(finder.Model)
+
+	// b.txt's preview arrives after the cursor has moved back to a.txt.
+	updated, _ = m.Update(loadB())
+	m = updated.(finder.Model)
+	if view := m.View(); strings.Contains(view, "BBB_BODY") {
+		t.Fatalf("stale preview for b.txt was shown while a.txt is highlighted:\n%s", view)
+	}
+
+	updated, _ = m.Update(loadA())
+	m = updated.(finder.Model)
+	if view := m.View(); !strings.Contains(view, "AAA_BODY") {
+		t.Errorf("expected a.txt's preview:\n%s", view)
+	}
+}
+
+func TestPreviewResizeReloadsOnlyWhenGrowing(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithFS(fstest.MapFS{"note.txt": {Data: []byte("NOTE_BODY")}})(&opts)
+	finder.WithPreview(true)(&opts)
+	cfs := &countingFS{FileSystem: opts.FS}
+	opts.FS = cfs
+
+	m := loadPreview(t, opts, 90, 24)
+	if cfs.opens != 1 {
+		t.Fatalf("expected one open to load the preview, got %d", cfs.opens)
+	}
+
+	updated, cmd := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m = updated.(finder.Model)
+	if cmd == nil {
+		t.Fatal("enlarging the terminal did not reload the preview")
+	}
+	updated, _ = m.Update(cmd())
+	m = updated.(finder.Model)
+	if cfs.opens != 2 {
+		t.Errorf("expected a second open after enlarging, got %d", cfs.opens)
+	}
+
+	for _, s := range []struct{ w, h int }{{140, 40}, {120, 40}, {100, 30}} {
+		updated, cmd := m.Update(tea.WindowSizeMsg{Width: s.w, Height: s.h})
+		m = updated.(finder.Model)
+		if cmd != nil {
+			t.Errorf("resize to %dx%d returned a command", s.w, s.h)
+		}
+		if view := m.View(); !strings.Contains(view, "NOTE_BODY") {
+			t.Errorf("expected the cached preview after resizing to %dx%d:\n%s", s.w, s.h, view)
+		}
+	}
+	if cfs.opens != 2 {
+		t.Errorf("shrinking re-read the file: %d opens", cfs.opens)
+	}
+}
+
+func TestPreviewLoadsWhenPaneAppears(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "note.txt", "SECRET_PREVIEW_BODY")
+
+	m := loadPreview(t, previewOpts(dir), 50, 40)
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	if view := m.View(); !strings.Contains(view, "SECRET_PREVIEW_BODY") {
+		t.Errorf("expected the preview once the terminal is wide enough:\n%s", view)
+	}
+}
+
+func TestPreviewFuncRunsInCommand(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "x")
+	createFile(t, dir, "b.txt", "x")
+
+	calls := 0
+	opts := previewOpts(dir)
+	opts.PreviewFunc = func(e finder.FileEntry, _, _ int) string {
+		calls++
+		return "CUSTOM::" + e.Name
+	}
+	m := loadPreview(t, opts, 120, 40)
+	calls = 0
+
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = updated.(finder.Model)
+	if calls != 0 {
+		t.Fatalf("PreviewFunc ran inside Update (%d calls)", calls)
+	}
+	if cmd == nil {
+		t.Fatal("expected a command running the PreviewFunc")
+	}
+
+	updated, _ = m.Update(cmd())
+	m = updated.(finder.Model)
+	if calls != 1 {
+		t.Errorf("expected PreviewFunc to run once in the command, got %d calls", calls)
+	}
+	if view := m.View(); !strings.Contains(view, "CUSTOM::b.txt") {
+		t.Errorf("expected the custom preview:\n%s", view)
+	}
+}
+
+func TestPreviewDropsOlderResultForSamePath(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "note.txt", "OLD_BODY")
+
+	m := finder.NewModel(previewOpts(dir))
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	updated, first := m.Update(m.Init()())
+	m = updated.(finder.Model)
+	older := first()
+
+	createFile(t, dir, "note.txt", "NEW_BODY")
+	updated, second := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	updated, _ = m.Update(second())
+	m = updated.(finder.Model)
+	updated, _ = m.Update(older)
+	m = updated.(finder.Model)
+
+	view := m.View()
+	if strings.Contains(view, "OLD_BODY") {
+		t.Fatalf("an older preview for the same path replaced the latest one:\n%s", view)
+	}
+	if !strings.Contains(view, "NEW_BODY") {
+		t.Errorf("expected the latest preview:\n%s", view)
 	}
 }

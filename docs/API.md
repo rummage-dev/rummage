@@ -121,13 +121,15 @@ const (
 
 `DoneMsg` is only sent by embedded models. The standalone `Pick*` API ends its own program instead.
 
+Once a model is done, `Update` ignores key messages and directory reads that were still pending, so the result stays stable and `DoneMsg` is sent once even if the parent keeps forwarding messages. `tea.WindowSizeMsg` still applies.
+
 ## Options
 
 All option functions follow the functional options pattern.
 
 | Function | Description | Default |
 |---|---|---|
-| `WithStartDir(dir string)` | Set starting directory. Under `WithFS`, a relative slash-separated path within that filesystem | Current working directory (`WithFS`: its root) |
+| `WithStartDir(dir string)` | Set starting directory. Under `WithFS`, a relative slash-separated path within that filesystem; a custom `FileSystem` receives it unchanged | Current working directory (custom filesystem: its root) |
 | `WithFilter(patterns ...string)` | Glob patterns to filter files, case-sensitive (dirs always shown) | Show all files |
 | `WithExtensions(exts ...string)` | Limit files to these extensions, case-insensitive; accepts `"pdf"`, `".pdf"` or `"*.pdf"` (dirs always shown). A file matching either the filters or the extensions is shown | Show all files |
 | `WithHidden(show bool)` | Show hidden files (force-on disables toggle key) | `false` |
@@ -232,7 +234,7 @@ All visual styles are overridable via `lipgloss.Style` values. Start from `Defau
 type PreviewFunc func(e FileEntry, width, height int) string
 ```
 
-Renders the preview pane for the highlighted entry, given the pane's size in terminal cells. The result is clipped to the pane but otherwise written to the terminal unmodified (see [Sanitizing untrusted text](#sanitizing-untrusted-text)).
+Renders the preview pane for the highlighted entry, given the pane's size in terminal cells. The result is clipped to the pane but otherwise written to the terminal unmodified (see [Sanitizing untrusted text](#sanitizing-untrusted-text)). It runs in a `tea.Cmd`, off the event loop, so calls for successive entries may overlap and it must be safe for concurrent use. When the terminal shrinks, the last result is re-clipped; when the pane grows beyond the size the function was given, it is called again with the new size.
 
 ### `FileSystem` and `WritableFileSystem`
 
@@ -240,7 +242,7 @@ Renders the preview pane for the highlighted entry, given the pane's size in ter
 
 `WritableFileSystem` adds `CreateFile`, `CreateDir` and `Remove`. Interactive create/delete only works on a backend that implements it; on any other, the `n`, `N` and `d` keys show "Filesystem is read-only". The default OS backend is writable; the adapter installed by `WithFS` is not.
 
-With a custom backend, symlink expansion is disabled, and an absolute `StartDir` is replaced by `Root()`. A relative `StartDir` is cleaned as a slash-separated path.
+With any backend other than the host OS, symlink expansion is disabled. The adapter installed by `WithFS` keeps `io/fs` rules for `StartDir`: an absolute path is replaced by `Root()`, and a relative one is cleaned as a slash-separated path. Any other `FileSystem` receives `StartDir` unchanged, so a backend with its own path syntax (absolute paths, backslashes) can start anywhere. It starts at `Root()` when `StartDir` is empty or still holds the working directory that `DefaultOptions` put there. A non-empty `StartDir` set with `WithStartDir` is always used as given, even if it equals the working directory.
 
 ### Errors
 
