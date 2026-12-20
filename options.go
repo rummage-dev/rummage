@@ -80,7 +80,8 @@ type Options struct {
 	// PreviewFunc customizes how the highlighted entry is previewed. When nil,
 	// a built-in preview is used. It receives the entry and the pane's
 	// width/height (in cells) and returns the preview text; the result is
-	// clipped to fit the pane.
+	// clipped to fit the pane but otherwise written to the terminal
+	// unmodified, so sanitize untrusted names and contents with SanitizeText.
 	PreviewFunc PreviewFunc
 	// FS is the filesystem backend the picker reads from. Nil means the
 	// host operating system. Set it via WithFS to browse a custom io/fs.FS
@@ -100,6 +101,11 @@ type Option func(*Options)
 // entry and the preview pane's width and height in terminal cells, and returns
 // the preview text (which may span multiple lines). The returned text is
 // clipped to the pane's dimensions.
+//
+// Unlike the built-in preview, the returned text is written to the terminal
+// unmodified so it can carry its own styling. File names and file contents are
+// untrusted and may contain escape sequences: pass them through SanitizeText
+// (keeping '\n' and '\t' for multi-line contents) before including them.
 type PreviewFunc func(e FileEntry, width, height int) string
 
 // DefaultOptions returns a new Options struct with sensible defaults.
@@ -225,6 +231,8 @@ func WithPreview(enabled bool) Option {
 
 // WithPreviewFunc sets a custom preview renderer and enables the preview pane.
 // Pass nil to fall back to the built-in preview while keeping the pane enabled.
+// The renderer's output is written to the terminal unmodified; see PreviewFunc
+// for sanitizing untrusted names and contents with SanitizeText.
 func WithPreviewFunc(fn PreviewFunc) Option {
 	return func(o *Options) {
 		o.PreviewFunc = fn
