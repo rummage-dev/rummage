@@ -1,6 +1,7 @@
 package finder_test
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -101,5 +102,48 @@ func TestViewSanitizesErrorBanner(t *testing.T) {
 	// the user can still see which path failed.
 	if !strings.Contains(out, "no such file or directory") {
 		t.Errorf("expected the banner to still explain the failure, got:\n%q", out)
+	}
+}
+
+// TestViewSanitizesRawC1InFilename verifies that a raw 0x9B byte, which 8-bit
+// terminals read as CSI, cannot reach the view through an entry name or the
+// preview header. 0x9B on its own is not valid UTF-8, so it decodes as U+FFFD
+// rather than a control rune.
+func TestViewSanitizesRawC1InFilename(t *testing.T) {
+	dir := t.TempDir()
+	name := "c1\x9b31mX.txt"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+		t.Skipf("filesystem rejects non-UTF-8 names: %v", err)
+	}
+
+	opts := finder.DefaultOptions()
+	opts.StartDir = dir
+	opts.Preview = true
+	out := renderDir(t, opts)
+
+	if strings.Contains(out, "\x9b") {
+		t.Fatalf("view leaked a raw 0x9B byte from a filename:\n%q", out)
+	}
+	if !strings.Contains(out, "c1?31mX.txt") {
+		t.Errorf("expected the name to render with the byte replaced, got:\n%q", out)
+	}
+}
+
+// TestViewSanitizesRawC1InPreviewContent is the file-contents counterpart of
+// TestViewSanitizesRawC1InFilename.
+func TestViewSanitizesRawC1InPreviewContent(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "notes.txt", "body\x9b2J")
+
+	opts := finder.DefaultOptions()
+	opts.StartDir = dir
+	opts.Preview = true
+	out := renderDir(t, opts)
+
+	if strings.Contains(out, "\x9b") {
+		t.Fatalf("view leaked a raw 0x9B byte from preview content:\n%q", out)
+	}
+	if !strings.Contains(out, "body?2J") {
+		t.Errorf("expected the preview to render with the byte replaced, got:\n%q", out)
 	}
 }
