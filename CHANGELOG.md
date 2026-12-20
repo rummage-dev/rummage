@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
+### Changed
+
+This release breaks the embedding API and custom keymaps; the `Pick*` functions
+are unchanged.
+
+- **Charm v2.** rummage now uses `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`
+  and `charm.land/lipgloss/v2` instead of the deprecated
+  `github.com/charmbracelet/*` v1 modules. `KeyMap` fields are v2
+  `key.Binding` values and `Styles` fields are v2 `lipgloss.Style` values, and
+  embedding requires Bubble Tea v2.
+- **`Model` is a sub-model, not a `tea.Model`.** `Update` returns
+  `(Model, tea.Cmd)` and `View` returns a string, like the Bubbles v2
+  components. Embedders store the result directly
+  (`m.picker, cmd = m.picker.Update(msg)`), place `picker.View()` in their own
+  `tea.View` and set `AltScreen` themselves. Code that passed `NewModel(...)`
+  straight to `tea.NewProgram` needs a small wrapper that implements
+  `tea.Model`. The `Pick*` functions are unchanged.
+- The default Toggle binding is `"space", "tab"`. Custom keymaps that bind
+  `" "` must use `"space"`.
+- `alt+<letter>` no longer types the letter in search or the new-entry prompt.
+- `View()` always contains full color codes; Bubble Tea reduces them to what
+  the terminal supports.
+- The preview pane loads asynchronously, so slow filesystems no longer block
+  the UI. It shows `Loading…` until the result arrives and drops results for an
+  entry the cursor has left. `PreviewFunc` runs inside a `tea.Cmd` and calls can
+  overlap, so it must be safe for concurrent use; it is called again only when
+  the pane grows beyond the size it last built for.
+- A `FileSystem` assigned directly to `Options.FS` receives `StartDir`
+  unchanged, in its own path syntax, and starts at its `Root()` only when
+  `StartDir` is empty or still the working directory set by `DefaultOptions`.
+  `WithFS` keeps its `io/fs` rules.
+
+### Removed
+
+- The unused `Permission` and `Border` fields of `Styles`; they were never
+  rendered.
+
+### Added
+
+- Bracketed paste goes into the search term and the new-entry prompt like
+  typed text, and is ignored while browsing, at the delete prompt and after the
+  picker is done. Delete confirmation takes a single `y` key press, so a pasted
+  `y` cannot confirm it.
+- A weekly workflow opens an issue when a newer Go patch release is available
+  for the pinned toolchain, and `govulncheck` runs weekly on `main`.
+
+### Fixed
+
+- An embedded picker kept handling keys and directory reads after it
+  finished, so a parent that kept forwarding messages could change
+  `SelectedPath()`, get a second `DoneMsg`, or in interactive mode delete the
+  current directory.
+- Names and the breadcrumb are truncated by grapheme cluster, so emoji, flags
+  and combining marks are no longer cut apart or measured too wide.
+
 ## [0.4.0] - 2026-12-20
 
 ### Security
@@ -205,7 +262,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rummage-dev/rummage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rummage-dev/rummage/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/rummage-dev/rummage/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/rummage-dev/rummage/compare/v0.3.1...v0.3.2
