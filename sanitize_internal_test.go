@@ -112,7 +112,7 @@ func TestTruncateTailRuneSafe(t *testing.T) {
 // containing control characters, so interactive creation cannot introduce a
 // file whose name would later need escaping on display (defense in depth).
 func TestValidateNameRejectsControlChars(t *testing.T) {
-	bad := []string{"a\x1bb", "a\nb", "a\tb", "a\x00b", "a\x07b", "a\x7fb"}
+	bad := []string{"a\x1bb", "a\nb", "a\tb", "a\x00b", "a\x07b", "a\x7fb", "a\u009bb", "a\x9bb"}
 	for _, name := range bad {
 		if err := validateName(name); err == nil {
 			t.Errorf("validateName(%q) = nil, want error", name)

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // FileEntry represents a single file or directory in a listing.
@@ -213,6 +214,9 @@ func validateName(name string) error {
 	}
 	if strings.ContainsFunc(name, unicode.IsControl) {
 		return errors.New("name cannot contain control characters")
+	}
+	if !utf8.ValidString(name) {
+		return errors.New("name must be valid UTF-8")
 	}
 	return nil
 }
