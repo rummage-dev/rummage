@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -124,48 +123,4 @@ func cleanFSPath(p string) string {
 		return "."
 	}
 	return path.Clean(p)
-}
-
-// buildEntries turns raw directory entries into sorted FileEntry values,
-// applying the hidden-file, glob, and extension filters. Paths are produced via
-// the filesystem's Join so the result is correct for any backend. Directories
-// sort before files; each group is sorted case-insensitively by name.
-func buildEntries(fsys FileSystem, dir string, des []fs.DirEntry, showHidden bool, filters, extensions []string) []FileEntry {
-	var result []FileEntry
-	for _, e := range des {
-		name := e.Name()
-
-		if !showHidden && isHidden(name) {
-			continue
-		}
-
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-
-		entry := FileEntry{
-			Name:     name,
-			Path:     fsys.Join(dir, name),
-			IsDir:    e.IsDir(),
-			IsHidden: isHidden(name),
-			Size:     info.Size(),
-			Mode:     info.Mode(),
-		}
-
-		if !entry.IsDir && !passesFilters(name, filters, extensions) {
-			continue
-		}
-
-		result = append(result, entry)
-	}
-
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].IsDir != result[j].IsDir {
-			return result[i].IsDir
-		}
-		return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
-	})
-
-	return result
 }

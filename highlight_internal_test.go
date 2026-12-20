@@ -6,48 +6,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rummage-dev/rummage/internal/core"
 )
-
-// TestFilterFuzzyRecordsMatchOffsets verifies that fuzzy filtering records, for
-// each matched entry, the byte offsets of the characters that matched the query.
-func TestFilterFuzzyRecordsMatchOffsets(t *testing.T) {
-	m := &Model{
-		options:    Options{FuzzySearch: true},
-		searchTerm: "ago",
-		allEntries: []FileEntry{
-			{Name: "alpha.go", Path: "alpha.go"},
-			{Name: "beta.txt", Path: "beta.txt"},
-		},
-	}
-
-	m.filterEntries()
-
-	if len(m.entries) != 1 || m.entries[0].Name != "alpha.go" {
-		t.Fatalf("expected only alpha.go to match, got %+v", m.entries)
-	}
-
-	idx, ok := m.matchIdx["alpha.go"]
-	if !ok || len(idx) == 0 {
-		t.Fatalf("expected match offsets for alpha.go, got %v (ok=%v)", idx, ok)
-	}
-
-	// The matched offsets, read off the name in order, must spell the query.
-	const name = "alpha.go"
-	var got []byte
-	for _, i := range idx {
-		if i < 0 || i >= len(name) {
-			t.Fatalf("offset %d out of range for %q", i, name)
-		}
-		got = append(got, name[i])
-	}
-	if string(got) != "ago" {
-		t.Errorf("matched characters = %q, want %q (offsets %v)", got, "ago", idx)
-	}
-
-	if _, ok := m.matchIdx["beta.txt"]; ok {
-		t.Error("beta.txt should not have match offsets")
-	}
-}
 
 // TestFilterEntriesClearsMatchIdx verifies the match map is reset for the
 // substring path and the empty-term path.
@@ -56,7 +16,7 @@ func TestFilterEntriesClearsMatchIdx(t *testing.T) {
 		options:    Options{FuzzySearch: false},
 		searchTerm: "al",
 		matchIdx:   map[string][]int{"stale": {0}},
-		allEntries: []FileEntry{{Name: "alpha.go", Path: "alpha.go"}},
+		allEntries: []core.Entry{{Name: "alpha.go", Path: "alpha.go"}},
 	}
 	m.filterEntries()
 	if m.matchIdx != nil {
@@ -105,7 +65,7 @@ func TestHighlightAlignedAfterSanitizedRune(t *testing.T) {
 			options:    Options{FuzzySearch: true},
 			styles:     DefaultStyles(),
 			searchTerm: "bc",
-			allEntries: []FileEntry{{Name: tc.name, Path: tc.name}},
+			allEntries: []core.Entry{{Name: tc.name, Path: tc.name}},
 		}
 		m.styles.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
 		m.filterEntries()

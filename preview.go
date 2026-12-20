@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rummage-dev/rummage/internal/core"
 )
 
 const (
@@ -89,9 +90,9 @@ func (m *Model) loadPreview() tea.Cmd {
 			// styling, so its output is not sanitized. The built-in preview reads
 			// untrusted file contents and must be, preserving the line/tab structure
 			// that clipLines relies on.
-			text = pm.options.PreviewFunc(e, prevW, prevH)
+			text = pm.options.PreviewFunc(FileEntry(e), prevW, prevH)
 		} else {
-			text = sanitizeControl(pm.buildPreview(e, prevW, prevH), '\n', '\t')
+			text = core.Sanitize(pm.buildPreview(e, prevW, prevH), '\n', '\t')
 		}
 		return previewMsg{path: e.Path, seq: seq, text: text}
 	}
@@ -123,7 +124,7 @@ func (m *Model) clipPreview() {
 
 // buildPreview produces the default preview text for an entry: a metadata
 // header followed by a directory listing or a file's head.
-func (m Model) buildPreview(e FileEntry, _, height int) string {
+func (m Model) buildPreview(e core.Entry, _, height int) string {
 	var b strings.Builder
 
 	name := e.Name
@@ -138,7 +139,7 @@ func (m Model) buildPreview(e FileEntry, _, height int) string {
 			fmt.Fprintf(&b, "(cannot read: %v)", err)
 			return b.String()
 		}
-		children := buildEntries(m.fsys, e.Path, raw, m.options.ShowHidden, nil, nil)
+		children := core.BuildEntries(m.fsys, e.Path, raw, m.options.ShowHidden, nil, nil)
 		limit := max(height-3, 1)
 		for i, ce := range children {
 			if i >= limit {

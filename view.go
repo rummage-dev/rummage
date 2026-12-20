@@ -2,13 +2,11 @@ package finder
 
 import (
 	"fmt"
-	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rummage-dev/rummage/internal/core"
 )
 
 // View renders the full picker UI as a string.
@@ -22,7 +20,7 @@ func (m Model) View() string {
 	b.WriteString(m.styles.Title.Render(truncate(m.options.Title, m.width)))
 	b.WriteString("\n")
 
-	displayDir := sanitizeControl(m.fsys.Display(m.dir))
+	displayDir := core.Sanitize(m.fsys.Display(m.dir))
 	maxPath := m.width - 4
 	if maxPath > 0 && lipgloss.Width(displayDir) > maxPath {
 		displayDir = "…" + truncateTail(displayDir, maxPath-1)
@@ -40,7 +38,7 @@ func (m Model) View() string {
 		// the path (os.ReadDir returns *PathError), so a directory whose name
 		// carries escape sequences would otherwise reach the terminal raw
 		// through this banner even though the entry list itself is safe.
-		b.WriteString(m.styles.Cursor.Render(sanitizeControl(fmt.Sprintf("Error: %v", m.err))))
+		b.WriteString(m.styles.Cursor.Render(core.Sanitize(fmt.Sprintf("Error: %v", m.err))))
 		b.WriteString("\n")
 		return m.clampView(b.String())
 	}
@@ -86,7 +84,7 @@ func (m Model) View() string {
 
 	if m.searching {
 		b.WriteString(m.styles.SearchPrompt.Render("/"))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.searchTerm)))
+		b.WriteString(m.styles.SearchText.Render(core.Sanitize(m.searchTerm)))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	}
@@ -94,17 +92,17 @@ func (m Model) View() string {
 	switch m.inputMode {
 	case inputNewFile:
 		b.WriteString(m.styles.SearchPrompt.Render("  New file: "))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.inputText)))
+		b.WriteString(m.styles.SearchText.Render(core.Sanitize(m.inputText)))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	case inputNewFolder:
 		b.WriteString(m.styles.SearchPrompt.Render("  New folder: "))
-		b.WriteString(m.styles.SearchText.Render(sanitizeControl(m.inputText)))
+		b.WriteString(m.styles.SearchText.Render(core.Sanitize(m.inputText)))
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	case inputConfirmDelete:
 		if m.cursor >= 0 && m.cursor < len(m.entries) {
-			name := sanitizeControl(m.entries[m.cursor].Name)
+			name := core.Sanitize(m.entries[m.cursor].Name)
 			if m.entries[m.cursor].IsDir {
 				name += "/"
 			}
@@ -116,7 +114,7 @@ func (m Model) View() string {
 	}
 
 	if m.statusMsg != "" {
-		b.WriteString(m.styles.Cursor.Render("  " + sanitizeControl(m.statusMsg)))
+		b.WriteString(m.styles.Cursor.Render("  " + core.Sanitize(m.statusMsg)))
 		b.WriteString("\n")
 	}
 
@@ -165,37 +163,6 @@ func truncateTail(s string, width int) string {
 	return s
 }
 
-// sanitizeControl defuses terminal escape/control-sequence injection from
-// untrusted input (filenames and file contents are attacker-controlled when the
-// picker browses directories the user did not author). It replaces every
-// control character — C0 (0x00–0x1F), DEL (0x7F), and C1 (U+0080–U+009F), which
-// unicode.IsControl covers — with '?'. Each byte that is not valid UTF-8 is
-// replaced with '?' too: a raw 0x9B decodes as U+FFFD, not as a control rune,
-// yet 8-bit terminals read it as CSI. Legitimate names (valid UTF-8 with no
-// control characters) are returned unchanged. Every replacement is exactly one
-// rune, so the output has as many runes as the input decodes to; highlightName
-// relies on this to map match offsets.
-//
-// Runes listed in keep are passed through unchanged; callers preserve '\n' and
-// '\t' for multi-line preview text, which clipLines handles separately.
-func sanitizeControl(s string, keep ...rune) string {
-	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return isUnsafeRune(r, keep) }) {
-		return s // fast path: the common case has nothing to sanitize
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for len(s) > 0 {
-		r, size := utf8.DecodeRuneInString(s)
-		if r == utf8.RuneError && size == 1 || isUnsafeRune(r, keep) {
-			b.WriteByte('?')
-		} else {
-			b.WriteString(s[:size])
-		}
-		s = s[size:]
-	}
-	return b.String()
-}
-
 // SanitizeText replaces control characters (C0, DEL and C1) and bytes that are
 // not valid UTF-8 in s with '?', so untrusted text such as a file name or file
 // contents cannot inject terminal escape sequences. Runes listed in keep pass
@@ -203,14 +170,7 @@ func sanitizeControl(s string, keep ...rune) string {
 // '\t'. The picker already does this for everything it renders except
 // PreviewFunc output.
 func SanitizeText(s string, keep ...rune) string {
-	return sanitizeControl(s, keep...)
-}
-
-func isUnsafeRune(r rune, keep []rune) bool {
-	if slices.Contains(keep, r) {
-		return false
-	}
-	return unicode.IsControl(r)
+	return core.Sanitize(s, keep...)
 }
 
 // renderSplit lays the file list and the preview pane out side by side. Both
@@ -224,7 +184,7 @@ func (m Model) renderSplit(listLines []string, listW, prevW, prevH int) string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 }
 
-func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, matched []int) string {
+func (m Model) renderEntry(e core.Entry, isCursor, isSelected bool, width int, matched []int) string {
 	var prefix string
 	if isCursor {
 		prefix = m.styles.Cursor.Render("> ")
@@ -247,7 +207,7 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 	overhead := 2 + markerWidth + 2 + sizeWidth
 	maxName := max(width-overhead, 10)
 
-	displayName := sanitizeControl(e.Name)
+	displayName := core.Sanitize(e.Name)
 	if e.IsDir {
 		displayName += "/"
 	}
@@ -288,7 +248,7 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 // name, with matched characters in the match style and the rest in the base
 // style. matched holds byte offsets into name (as returned by the fuzzy
 // matcher). Sanitizing can shorten a rune (U+0085 becomes '?'), so the offsets
-// are mapped by rune position, which sanitizeControl preserves; offsets beyond
+// are mapped by rune position, which core.Sanitize preserves; offsets beyond
 // the displayed name are simply never reached.
 func highlightName(s, name string, base, match lipgloss.Style, matched []int) string {
 	offsets := make(map[int]bool, len(matched))

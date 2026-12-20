@@ -1,87 +1,10 @@
 package finder
 
 import (
-	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 )
-
-// TestSanitizeControlStripsEscapes verifies that terminal escape and control
-// sequences embedded in untrusted input are neutralized. This is the core
-// defense against escape-sequence injection from malicious filenames and file
-// contents (an attacker who controls a browsed directory could otherwise set
-// the window title, move the cursor, or hijack the clipboard via OSC 52).
-func TestSanitizeControlStripsEscapes(t *testing.T) {
-	cases := []struct {
-		name string
-		in   string
-		want string
-	}{
-		{"sgr color", "file\x1b[31mred.txt", "file?[31mred.txt"},
-		{"osc set-title", "f\x1b]0;pwned\x07.txt", "f?]0;pwned?.txt"},
-		{"bare bel", "ding\x07", "ding?"},
-		{"carriage return", "a\rb", "a?b"},
-		{"newline", "a\nb", "a?b"},
-		{"tab", "a\tb", "a?b"},
-		{"del", "a\x7fb", "a?b"},
-		{"c1 nel", "a\u0085b", "a?b"},
-		{"c1 csi rune", "a\u009b31mb", "a?31mb"},
-		{"raw c1 csi byte", "a\x9b31mb", "a?31mb"},
-		{"raw c1 osc byte", "a\x9d0;pwned\x9cb", "a?0;pwned?b"},
-		{"invalid latin-1", "caf\xe9.txt", "caf?.txt"},
-		{"truncated multibyte", "a\xe2\x98", "a??"},
-		{"encoded replacement char", "a\ufffdb", "a\ufffdb"},
-		{"clean ascii", "normal_file.go", "normal_file.go"},
-		{"clean unicode", "café-☃.txt", "café-☃.txt"},
-		{"empty", "", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := sanitizeControl(tc.in); got != tc.want {
-				t.Errorf("sanitizeControl(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-
-	// The ESC byte itself must never survive — it is the prefix for every
-	// dangerous CSI/OSC sequence. Nor may a raw 0x9B, which 8-bit terminals
-	// read as CSI on its own.
-	for _, tc := range cases {
-		got := sanitizeControl(tc.in)
-		if strings.ContainsRune(got, '\x1b') || strings.Contains(got, "\x9b") {
-			t.Errorf("sanitizeControl(%q) leaked an ESC or raw CSI byte", tc.in)
-		}
-		if !utf8.ValidString(got) {
-			t.Errorf("sanitizeControl(%q) = %q, not valid UTF-8", tc.in, got)
-		}
-	}
-}
-
-// TestSanitizeControlKeepRunes verifies that callers can preserve specific
-// runes (the preview path keeps '\n' and '\t' because clipLines handles them).
-func TestSanitizeControlKeepRunes(t *testing.T) {
-	in := "line1\n\tindented\x1b[31m\nline2"
-	got := sanitizeControl(in, '\n', '\t')
-	want := "line1\n\tindented?[31m\nline2"
-	if got != want {
-		t.Errorf("sanitizeControl(%q, keep \\n \\t) = %q, want %q", in, got, want)
-	}
-	if strings.ContainsRune(got, '\x1b') {
-		t.Error("ESC byte survived sanitization even with keep set")
-	}
-}
-
-// TestSanitizeControlPreservesLegitNames guards the fast path: a name with no
-// control characters must be returned byte-for-byte unchanged.
-func TestSanitizeControlPreservesLegitNames(t *testing.T) {
-	for _, name := range []string{"main.go", "café.txt", "a b c", "RÉSUMÉ.PDF", "日本語.md"} {
-		if got := sanitizeControl(name); got != name {
-			t.Errorf("sanitizeControl(%q) = %q, want unchanged", name, got)
-		}
-	}
-}
 
 // TestTruncateTailRuneSafe verifies the breadcrumb's left-truncation keeps the
 // trailing portion within the width budget and never splits a multibyte rune.

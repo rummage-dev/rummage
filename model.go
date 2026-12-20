@@ -7,7 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/sahilm/fuzzy"
+	"github.com/rummage-dev/rummage/internal/core"
 	"golang.org/x/term"
 )
 
@@ -42,7 +42,7 @@ type Model struct {
 	keys     KeyMap
 	styles   Styles
 	fsys     FileSystem
-	entries  []FileEntry
+	entries  []core.Entry
 	cursor   int
 	offset   int
 	selected map[string]struct{}
@@ -58,7 +58,7 @@ type Model struct {
 
 	searching  bool
 	searchTerm string
-	allEntries []FileEntry
+	allEntries []core.Entry
 	// matchIdx maps an entry path to the byte offsets of its fuzzy-matched
 	// characters, used to highlight matches while searching.
 	matchIdx map[string][]int
@@ -231,7 +231,7 @@ func (m Model) Err() error {
 
 // dirReadMsg is sent after a directory read completes.
 type dirReadMsg struct {
-	entries []FileEntry
+	entries []core.Entry
 	dir     string
 	err     error
 }
@@ -247,7 +247,7 @@ func (m Model) readDir() tea.Cmd {
 		if err != nil {
 			return dirReadMsg{dir: dir, err: err}
 		}
-		entries := buildEntries(fsys, dir, raw, showHidden, filters, extensions)
+		entries := core.BuildEntries(fsys, dir, raw, showHidden, filters, extensions)
 		return dirReadMsg{entries: entries, dir: dir}
 	}
 }
@@ -375,7 +375,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Search):
 		m.searching = true
 		m.searchTerm = ""
-		m.allEntries = make([]FileEntry, len(m.entries))
+		m.allEntries = make([]core.Entry, len(m.entries))
 		copy(m.allEntries, m.entries)
 
 	case key.Matches(msg, m.keys.Back):
@@ -443,7 +443,7 @@ func (m Model) handleNavigate() (Model, tea.Cmd) {
 // handleSelectDir handles 's' — selects the current working directory.
 func (m Model) handleSelectDir() (Model, tea.Cmd) {
 	if m.options.Mode == ModeFolder || m.options.Mode == ModeAny {
-		m.entries = []FileEntry{{
+		m.entries = []core.Entry{{
 			Name:  ".",
 			Path:  m.dir,
 			IsDir: true,
@@ -687,48 +687,11 @@ func (m *Model) filterEntries() {
 	m.matchIdx = nil
 	if m.searchTerm == "" {
 		m.entries = m.allEntries
-		m.cursor = 0
-		m.offset = 0
-		return
-	}
-	if m.options.FuzzySearch {
-		m.filterFuzzy()
 	} else {
-		m.filterSubstring()
+		m.entries, m.matchIdx = core.Filter(m.allEntries, m.searchTerm, m.options.FuzzySearch)
 	}
 	m.cursor = 0
 	m.offset = 0
-}
-
-// filterFuzzy ranks entries by fuzzy match score against the search term and
-// records the matched character offsets for highlighting.
-func (m *Model) filterFuzzy() {
-	names := make([]string, len(m.allEntries))
-	for i, e := range m.allEntries {
-		names[i] = e.Name
-	}
-	matches := fuzzy.Find(m.searchTerm, names)
-	filtered := make([]FileEntry, 0, len(matches))
-	m.matchIdx = make(map[string][]int, len(matches))
-	for _, mt := range matches {
-		e := m.allEntries[mt.Index]
-		filtered = append(filtered, e)
-		m.matchIdx[e.Path] = mt.MatchedIndexes
-	}
-	m.entries = filtered
-}
-
-// filterSubstring keeps entries whose name contains the search term,
-// preserving the original ordering.
-func (m *Model) filterSubstring() {
-	term := strings.ToLower(m.searchTerm)
-	var filtered []FileEntry
-	for _, e := range m.allEntries {
-		if strings.Contains(strings.ToLower(e.Name), term) {
-			filtered = append(filtered, e)
-		}
-	}
-	m.entries = filtered
 }
 
 func (m *Model) cursorUp() {
