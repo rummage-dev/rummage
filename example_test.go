@@ -85,9 +85,9 @@ func ExampleWithFS() {
 }
 
 // Embed the picker as a sub-model in your own Bubble Tea program. New returns a
-// model in embedded mode: forward messages to its Update, render with View, and
-// watch for finder.DoneMsg to read the result. The picker never quits your
-// program itself.
+// model in embedded mode: forward messages to its Update and keep the Model it
+// returns, put its View string in your tea.View, and watch for finder.DoneMsg
+// to read the result. The picker never quits your program itself.
 func ExampleNew() {
 	picker := finder.New(
 		finder.WithMode(finder.ModeFile),
@@ -106,6 +106,12 @@ func ExampleNew() {
 	//		var cmd tea.Cmd
 	//		m.picker, cmd = m.picker.Update(msg)
 	//		return m, cmd
+	//	}
+	//
+	//	func (m parent) View() tea.View {
+	//		v := tea.NewView(m.picker.View())
+	//		v.AltScreen = true
+	//		return v
 	//	}
 	_ = picker.Init()
 }

@@ -64,14 +64,18 @@ If a directory cannot be read, the error is shown in the picker. The `Pick*` fun
 
 ## Embedding in a Bubble Tea program
 
-The `Pick*` functions own the terminal and run their own `tea.Program`. To use the picker as a sub-model inside your own program, build a `Model` instead.
+The `Pick*` functions own the terminal and run their own `tea.Program`. To use the picker as a sub-model inside your own Bubble Tea v2 program (`charm.land/bubbletea/v2`), build a `Model` instead.
+
+A `Model` is not a `tea.Model` and cannot be passed to `tea.NewProgram`. It follows the shape of the components in Bubbles: `Update` returns a `Model`, and `View` returns a string that your model's `View` places in its `tea.View`, so your model also decides whether to use the alternate screen.
 
 ### `New(opts ...Option) Model`
 
-Returns a picker model in embedded mode, starting from `DefaultOptions` with the given options applied. An embedded model never returns `tea.Quit`. When the user finishes, its `Update` returns a command that produces a `DoneMsg`. Call `Init` and run the returned command, forward messages (including `tea.WindowSizeMsg`) to `Update`, render with `View`, and watch for `DoneMsg`.
+Returns a picker model in embedded mode, starting from `DefaultOptions` with the given options applied. An embedded model never returns `tea.Quit`. When the user finishes, its `Update` returns a command that produces a `DoneMsg`. Call `Init` and run the returned command, forward messages (including `tea.WindowSizeMsg`, `tea.PasteMsg` and the picker's own directory-read and preview results) to `Update` and return the command it gives back, render with `View`, and watch for `DoneMsg`.
 
 ```go
 type parent struct{ picker finder.Model }
+
+func (m parent) Init() tea.Cmd { return m.picker.Init() }
 
 func (m parent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     if done, ok := msg.(finder.DoneMsg); ok {
@@ -80,9 +84,15 @@ func (m parent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
         }
         return m, nil
     }
-    updated, cmd := m.picker.Update(msg)
-    m.picker = updated.(finder.Model)
+    var cmd tea.Cmd
+    m.picker, cmd = m.picker.Update(msg)
     return m, cmd
+}
+
+func (m parent) View() tea.View {
+    v := tea.NewView(m.picker.View())
+    v.AltScreen = true
+    return v
 }
 ```
 
@@ -90,14 +100,17 @@ See `examples/embedded` for a complete program.
 
 ### `NewModel(opts Options) Model`
 
-Builds a model directly from an `Options` struct. It does not apply any defaults of its own, so start from `DefaultOptions()`. The model is standalone (it returns `tea.Quit` when done) unless `Options.Embedded` is set, which `New` and `WithEmbedded(true)` do.
+Builds a model directly from an `Options` struct. It does not apply any defaults of its own, so start from `DefaultOptions()`. The model is standalone (it returns `tea.Quit` when done) unless `Options.Embedded` is set, which `New` and `WithEmbedded(true)` do. Either way it is driven from a parent model as shown above; a standalone model ends the parent's program when the user finishes.
 
 ### `Model`
 
-`Model` implements `tea.Model` (`Init`, `Update`, `View`) and exposes the result:
+`Model` is a Bubble Tea sub-model with these methods:
 
 | Method | Description |
 |---|---|
+| `Init() tea.Cmd` | The command that reads the start directory |
+| `Update(msg tea.Msg) (Model, tea.Cmd)` | Handles a message and returns the updated model and a command to run |
+| `View() string` | Renders the picker |
 | `State() State` | Lifecycle state: `StateBrowsing`, `StateSelected` or `StateCancelled` |
 | `Done() bool` | Whether the user has finished, by selecting or cancelling |
 | `SelectedPaths() []string` | The selected paths, or `nil` unless the state is `StateSelected`. Sorted in `ModeMultiple` |
@@ -121,7 +134,7 @@ const (
 
 `DoneMsg` is only sent by embedded models. The standalone `Pick*` API ends its own program instead.
 
-Once a model is done, `Update` ignores key messages and directory reads that were still pending, so the result stays stable and `DoneMsg` is sent once even if the parent keeps forwarding messages. `tea.WindowSizeMsg` still applies.
+Once a model is done, `Update` ignores key presses, pastes and directory reads that were still pending, so the result stays stable and `DoneMsg` is sent once even if the parent keeps forwarding messages. `tea.WindowSizeMsg` still applies.
 
 ## Options
 
@@ -184,7 +197,7 @@ type FileEntry struct {
 
 ### `KeyMap`
 
-All keybindings are fully overridable. Each field is a `key.Binding` from `charmbracelet/bubbles/key`.
+All keybindings are fully overridable. Each field is a `key.Binding` from `charm.land/bubbles/v2/key`. Keys are matched by their Bubble Tea v2 names, so the space bar is `"space"`, not `" "`.
 
 ```go
 type KeyMap struct {
@@ -208,7 +221,7 @@ path, err := finder.PickFile(finder.WithKeyMap(km))
 
 ### `Styles`
 
-All visual styles are overridable via `lipgloss.Style` values. Start from `DefaultStyles()` and change the fields you need.
+All visual styles are overridable via `lipgloss.Style` values from `charm.land/lipgloss/v2`. Start from `DefaultStyles()` and change the fields you need.
 
 | Field | Used for |
 |---|---|
@@ -312,7 +325,7 @@ When `ShowHidden` is set to `true` at construction (e.g. via `WithHidden(true)`)
 
 ### Search filtering
 
-Pressing `/` enters search mode. As you type, entries that don't match are hidden in real time. By default matches are fuzzy, ranked best-match-first, with the matched characters highlighted; with `WithFuzzySearch(false)` they are plain substring matches in directory order. Matching is case-insensitive either way. Press `enter` to accept the filtered view, or `esc` to cancel and restore the full list.
+Pressing `/` enters search mode. As you type or paste, entries that don't match are hidden in real time. By default matches are fuzzy, ranked best-match-first, with the matched characters highlighted; with `WithFuzzySearch(false)` they are plain substring matches in directory order. Matching is case-insensitive either way. Press `enter` to accept the filtered view, or `esc` to cancel and restore the full list.
 
 ### Preview pane
 

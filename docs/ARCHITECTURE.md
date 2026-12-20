@@ -22,8 +22,10 @@ A TUI picker works identically everywhere a terminal exists.
 The picker follows the Elm architecture via Bubble Tea:
 
 1. **Model** (`model.go`) - Holds all state: current directory, file list, cursor position, selections, search term, input mode, cached preview, lifecycle state
-2. **Update** (`model.go`) - Receives a `tea.Msg` (keyboard input, window size, directory-read or preview result), processes it, returns new state and optional command
+2. **Update** (`model.go`) - Receives a `tea.Msg` (key press, paste, window size, directory-read or preview result), processes it, returns new state and optional command
 3. **View** (`view.go`) - Pure function that takes model state and renders it to a string for display
+
+`Model` has the sub-model shape of the components in Bubbles v2: `Update` returns a `Model` and `View` returns a string, so it is not itself a Bubble Tea v2 `tea.Model` (whose `View` returns a `tea.View`). The `Pick*` functions run it through `program`, a private wrapper in `finder.go` that implements `tea.Model` and requests the alternate screen in its `tea.View`; an embedding parent calls `Update` and `View` from its own model.
 
 The cycle is: user input produces a `tea.Msg`, `Update` returns new state, `View` renders the new state.
 
@@ -31,7 +33,7 @@ The cycle is: user input produces a `tea.Msg`, `Update` returns new state, `View
 
 ```
 doc.go            Package documentation (godoc overview)
-finder.go         Public API (PickFile, PickFolder, PickAny, PickMultiple, New)
+finder.go         Public API (PickFile, PickFolder, PickAny, PickMultiple, New), program wrapper
 options.go        Configuration types and functional options
 model.go          Bubble Tea model, Init, Update logic, lifecycle state
 view.go           Rendering / View function, sanitizeControl and SanitizeText
@@ -92,7 +94,7 @@ docs/
 | `previewPath` / `previewSeq` / `previewText` / `previewW` / `previewH` / `previewLoading` / `previewLines` | Preview cache: the entry it belongs to, the number of its latest load, its unclipped text, the pane size it was built for, whether it is still loading, and the lines clipped to the pane |
 | `state` / `standalone` | Lifecycle state (browsing, selected, cancelled) and whether finishing quits the program or emits `DoneMsg` |
 | `err` | Last directory-read error, shown as a banner in place of the list |
-| `width` / `height` | Terminal size, from `tea.WindowSizeMsg` |
+| `width` / `height` | Terminal size, from `tea.WindowSizeMsg`; until the first one arrives, `term.GetSize` on stdin, else 80x24 |
 
 ### Async Directory and Preview Reading
 
@@ -119,7 +121,7 @@ Writes go through the optional `WritableFileSystem` extension. `osFS` implements
 
 ### Standalone and Embedded Mode
 
-Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the final model. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`. Once the state leaves browsing, `Update` drops key messages and late `dirReadMsg`s, so the result cannot change while a parent keeps forwarding messages; `tea.WindowSizeMsg` still applies.
+Every way out of the picker goes through `finish`, which records the lifecycle `state`. In standalone mode (the `Pick*` API, which owns its `tea.Program`) it returns `tea.Quit`, and `runPicker` reads `SelectedPaths` from the model inside the final `program`. In embedded mode (`New`, or `Options.Embedded`) it never quits; it returns a command yielding `DoneMsg`, and the parent program reacts in its own `Update` or polls `State`. Once the state leaves browsing, `Update` drops key presses and late `dirReadMsg`s (a paste has no effect outside search and the name prompt), so the result cannot change while a parent keeps forwarding messages; `tea.WindowSizeMsg` still applies.
 
 ### Preview Pane
 

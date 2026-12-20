@@ -1,8 +1,10 @@
 // Embedded example shows how to embed the picker as a sub-model inside your
 // own Bubble Tea program, rather than using the standalone Pick* API.
 //
-// The parent owns the tea.Program. It forwards messages to the picker, watches
-// for finder.DoneMsg to learn the result, and then switches to its own view.
+// The parent owns the tea.Program. It forwards messages to the picker, keeps
+// the finder.Model that Update returns, renders the picker's View string in its
+// own tea.View (with the alternate screen), and watches for finder.DoneMsg to
+// learn the result.
 //
 // Usage:
 //

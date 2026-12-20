@@ -158,12 +158,19 @@ path, err := finder.PickFile(
 )
 ```
 
+`key` is `charm.land/bubbles/v2/key` and `lipgloss` is `charm.land/lipgloss/v2`.
+
 ### Embed in your own Bubble Tea app
 
 The `Pick*` functions run a standalone program. To embed the picker as a
-sub-model in an existing Bubble Tea program, use `New`, which returns a model in
-embedded mode: it never quits your program and reports completion via
-`finder.DoneMsg`.
+sub-model in an existing Bubble Tea v2 program (`charm.land/bubbletea/v2`), use
+`New`, which returns a model in embedded mode: it never quits your program and
+reports completion via `finder.DoneMsg`.
+
+Like the components in Bubbles, the picker's `Update` returns a `finder.Model`
+and its `View` returns a string, so you call them from your own model rather
+than passing the picker to `tea.NewProgram`. Your model's `View` decides
+whether to use the alternate screen.
 
 ```go
 type parent struct{ picker finder.Model }
@@ -177,12 +184,16 @@ func (m parent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
         }
         return m, tea.Quit // or switch to another view
     }
-    updated, cmd := m.picker.Update(msg)
-    m.picker = updated.(finder.Model)
+    var cmd tea.Cmd
+    m.picker, cmd = m.picker.Update(msg)
     return m, cmd
 }
 
-func (m parent) View() string { return m.picker.View() }
+func (m parent) View() tea.View {
+    v := tea.NewView(m.picker.View())
+    v.AltScreen = true
+    return v
+}
 
 // finder.New(finder.WithMode(finder.ModeFile), finder.WithPreview(true))
 ```
@@ -229,6 +240,7 @@ See [`examples/embedded`](examples/embedded) for a complete program.
 | Key | Action |
 |---|---|
 | Type characters | Filter entries live (fuzzy, ranked, matches highlighted) |
+| Paste | Add the pasted text to the search |
 | `backspace` | Remove last character (widens results) |
 | `enter` | Accept filtered results |
 | `esc` | Cancel search, restore full list |
@@ -237,7 +249,7 @@ See [`examples/embedded`](examples/embedded) for a complete program.
 
 | Key | Action |
 |---|---|
-| Type characters | Enter name |
+| Type characters or paste | Enter name |
 | `enter` | Create the file or folder |
 | `esc` | Cancel |
 
