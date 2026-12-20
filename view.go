@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // View implements tea.Model. It renders the full picker UI.
@@ -138,52 +139,32 @@ func (m Model) clampView(s string) string {
 }
 
 // truncate shortens s to fit width display cells, appending an ellipsis when
-// shortened. It is width-aware (counts display cells, not bytes) so it handles
-// multibyte runes such as arrows in titles.
+// shortened. It measures and cuts by grapheme cluster, so wide runes, emoji
+// sequences and combining marks are neither split nor miscounted.
 func truncate(s string, width int) string {
 	if width <= 0 {
 		return s
 	}
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	if width == 1 {
-		return "…"
-	}
-	var b strings.Builder
-	used := 0
-	for _, r := range s {
-		rw := lipgloss.Width(string(r))
-		if used+rw > width-1 {
-			break
-		}
-		b.WriteRune(r)
-		used += rw
-	}
-	b.WriteString("…")
-	return b.String()
+	return ansi.Truncate(s, width, "…")
 }
 
 // truncateTail returns the trailing portion of s that fits within width display
-// cells, appending nothing. It is rune-aware so multibyte runes are never split
-// (the byte-offset variant could emit invalid UTF-8). Used for the breadcrumb,
-// which is truncated from the left so the deepest directory stays visible.
+// cells, appending nothing. It drops whole grapheme clusters from the left, so
+// it never splits a multibyte rune or an emoji sequence. Used for the
+// breadcrumb, which is truncated from the left so the deepest directory stays
+// visible. ansi.TruncateLeft is not used because it keeps a wide cluster that
+// straddles the cut, overshooting the width by a cell.
 func truncateTail(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	r := []rune(s)
-	used := 0
-	i := len(r)
-	for i > 0 {
-		rw := lipgloss.Width(string(r[i-1]))
-		if used+rw > width {
-			break
-		}
-		used += rw
-		i--
+	excess := ansi.StringWidth(s) - width
+	for excess > 0 && s != "" {
+		cluster, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		s = s[len(cluster):]
+		excess -= w
 	}
-	return string(r[i:])
+	return s
 }
 
 // sanitizeControl defuses terminal escape/control-sequence injection from

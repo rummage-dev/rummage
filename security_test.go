@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	finder "github.com/rummage-dev/rummage"
@@ -154,15 +155,24 @@ func TestViewSanitizesRawC1InPreviewContent(t *testing.T) {
 
 const oscTitle = "\x1b]0;pwned\x07"
 
-// assertNoInjection fails if out carries an OSC introducer, a BEL, or the byte
-// 0x9B (a raw 8-bit CSI, or the tail of an encoded U+009B). SGR is not checked
-// because lipgloss emits it legitimately.
+// assertNoInjection fails if out carries a BEL, the 7-bit introducer of OSC,
+// DCS, APC, PM or SOS, or any C1 control: a decoded rune in U+0080-U+009F or an
+// invalid byte in 0x80-0x9F, which 8-bit terminals read as CSI, OSC and the
+// like. Continuation bytes inside valid UTF-8 (語 ends in 0x9E) are not C1.
+// ESC [ is not checked because lipgloss emits SGR.
 func assertNoInjection(t *testing.T, what, out string) {
 	t.Helper()
-	for _, bad := range []string{"\x1b]", "\x07", "\x9b"} {
+	for _, bad := range []string{"\x1b]", "\x1bP", "\x1b_", "\x1b^", "\x1bX", "\x07"} {
 		if strings.Contains(out, bad) {
 			t.Fatalf("%s leaked %q:\n%q", what, bad, out)
 		}
+	}
+	for i := 0; i < len(out); {
+		r, size := utf8.DecodeRuneInString(out[i:])
+		if size == 1 && out[i] >= 0x80 && out[i] <= 0x9f || r >= 0x80 && r <= 0x9f {
+			t.Fatalf("%s leaked C1 %q at byte %d:\n%q", what, out[i:i+size], i, out)
+		}
+		i += size
 	}
 }
 
@@ -342,4 +352,32 @@ func TestViewSanitizesPreviewReadError(t *testing.T) {
 		t.Fatalf("expected the preview read error, got:\n%q", out)
 	}
 	assertNoInjection(t, "preview read error", out)
+}
+
+// TestViewSanitizesStringEscapes verifies that DCS, APC, PM and SOS sequences
+// and C1 control runes in a name are neutralized in the entry list and the
+// directory preview.
+func TestViewSanitizesStringEscapes(t *testing.T) {
+	name := "a\x1bPq\x1b\\b\x1b_apc\x1b\\c\x1b^pm\x1b\\d\x1bXsos\x1b\\" +
+		"e\u0090f\u0098g\u009dh\u009ei\u009fj.txt"
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{
+		name:          {},
+		"sub/" + name: {},
+	}}, true)
+	out := m.View()
+	if strings.Count(out, "a?Pq?\\b?_apc?\\c?^pm?\\d?Xsos?\\e?f?g?h?i?j.txt") != 2 {
+		t.Fatalf("expected the entry and its preview to render with the controls replaced, got:\n%q", out)
+	}
+	assertNoInjection(t, "string escapes", out)
+}
+
+// TestViewNonASCIINamesPassInjectionCheck guards assertNoInjection against
+// flagging continuation bytes of valid UTF-8: 語 ends in 0x9E and Λ in 0x9B.
+func TestViewNonASCIINamesPassInjectionCheck(t *testing.T) {
+	m := newHostileModel(t, hostileFS{MapFS: fstest.MapFS{"日本語.md": {}, "Λ.txt": {}}}, false)
+	out := m.View()
+	if !strings.Contains(out, "日本語.md") || !strings.Contains(out, "Λ.txt") {
+		t.Fatalf("expected both names in the entry list, got:\n%q", out)
+	}
+	assertNoInjection(t, "non-ASCII names", out)
 }
