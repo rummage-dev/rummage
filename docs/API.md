@@ -234,7 +234,7 @@ All visual styles are overridable via `lipgloss.Style` values. Start from `Defau
 type PreviewFunc func(e FileEntry, width, height int) string
 ```
 
-Renders the preview pane for the highlighted entry, given the pane's size in terminal cells. The result is clipped to the pane but otherwise written to the terminal unmodified (see [Sanitizing untrusted text](#sanitizing-untrusted-text)).
+Renders the preview pane for the highlighted entry, given the pane's size in terminal cells. The result is clipped to the pane but otherwise written to the terminal unmodified (see [Sanitizing untrusted text](#sanitizing-untrusted-text)). It runs in a `tea.Cmd`, off the event loop, so calls for successive entries may overlap and it must be safe for concurrent use. When the terminal shrinks, the last result is re-clipped; when the pane grows beyond the size the function was given, it is called again with the new size.
 
 ### `FileSystem` and `WritableFileSystem`
 
