@@ -304,3 +304,36 @@ func TestCreateFileTrailingSlashCreatesDir(t *testing.T) {
 		t.Error("expected mydir to be a directory, but it's a file")
 	}
 }
+
+func TestSearchAcceptsSpace(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "my notes.txt", "")
+	createFile(t, dir, "mynotes.txt", "")
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeMultiple
+	opts.StartDir = dir
+	m := finder.NewModel(opts)
+	updated, _ := m.Update(m.Init()())
+	m = updated.(finder.Model)
+
+	m = typeSearch(t, m, "my")
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m = updated.(finder.Model)
+
+	view := m.View()
+	if !strings.Contains(view, "/my n_") {
+		t.Errorf("expected search prompt to show the space:\n%s", view)
+	}
+	if !strings.Contains(view, "my notes.txt") {
+		t.Errorf("expected 'my notes.txt' to match:\n%s", view)
+	}
+	if strings.Contains(view, "mynotes.txt") {
+		t.Errorf("expected 'mynotes.txt' to be filtered out:\n%s", view)
+	}
+	if strings.Contains(view, "selected") {
+		t.Errorf("space while searching must not toggle a selection:\n%s", view)
+	}
+}

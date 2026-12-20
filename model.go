@@ -525,13 +525,17 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterEntries()
 		return m, nil
 
-	default:
-		if msg.Type == tea.KeyRunes {
-			m.searchTerm += string(msg.Runes)
-			m.filterEntries()
-		}
+	case tea.KeyRunes:
+		m.searchTerm += string(msg.Runes)
+		m.filterEntries()
+		return m, nil
+
+	case tea.KeySpace:
+		m.searchTerm += " "
+		m.filterEntries()
 		return m, nil
 	}
+	return m, nil
 }
 
 // handleInputKey processes keyboard input during interactive prompts
