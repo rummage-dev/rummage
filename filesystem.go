@@ -67,11 +67,11 @@ func IsWSL() bool {
 // ToWindowsPath converts a WSL path like /mnt/c/Users to C:\Users.
 // If the path is not a WSL mount path, it is returned unchanged.
 func ToWindowsPath(p string) string {
-	if !strings.HasPrefix(p, "/mnt/") || len(p) < 6 {
+	if !strings.HasPrefix(p, "/mnt/") || len(p) < 6 || len(p) > 6 && p[6] != '/' {
 		return p
 	}
 	drive := strings.ToUpper(string(p[5]))
-	rest := ""
+	rest := `\`
 	if len(p) > 6 {
 		rest = strings.ReplaceAll(p[6:], "/", `\`)
 	}

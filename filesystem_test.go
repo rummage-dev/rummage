@@ -123,7 +123,11 @@ func TestToWindowsPath(t *testing.T) {
 		{"/mnt/c/Users/test", `C:\Users\test`},
 		{"/mnt/d/data", `D:\data`},
 		{"/home/user", "/home/user"},
-		{"/mnt/c", `C:`},
+		{"/mnt/c", `C:\`},
+		{"/mnt/c/", `C:\`},
+		{"/mnt/cdrom", "/mnt/cdrom"},
+		{"/mnt/cdrom/disc", "/mnt/cdrom/disc"},
+		{"/mnt/", "/mnt/"},
 	}
 
 	for _, tt := range tests {
