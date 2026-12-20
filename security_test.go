@@ -118,6 +118,9 @@ func TestViewSanitizesRawC1InFilename(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
 		t.Skipf("filesystem rejects non-UTF-8 names: %v", err)
 	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != name {
+		t.Skip("filesystem does not store the raw 0x9B byte in names")
+	}
 
 	opts := finder.DefaultOptions()
 	opts.StartDir = dir
