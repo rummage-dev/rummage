@@ -1,6 +1,7 @@
 package finder_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -155,5 +156,29 @@ func TestStandaloneStillSelects(t *testing.T) {
 	}
 	if _, isQuit := cmd().(tea.QuitMsg); !isQuit {
 		t.Error("standalone picker should return tea.Quit on selection")
+	}
+}
+
+func TestNewTitleFollowsMode(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		mode finder.Mode
+		want string
+	}{
+		{finder.ModeFile, "Select a file"},
+		{finder.ModeFolder, "Select a folder"},
+		{finder.ModeAny, "Select a file or folder"},
+		{finder.ModeMultiple, "Select files"},
+	}
+	for _, c := range cases {
+		view := loadEmbedded(t, dir, finder.WithMode(c.mode)).View()
+		if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, c.want) {
+			t.Errorf("mode %v: title line %q, want it to contain %q", c.mode, title, c.want)
+		}
+	}
+
+	view := loadEmbedded(t, dir, finder.WithTitle("Custom title"), finder.WithMode(finder.ModeFolder)).View()
+	if title := strings.SplitN(view, "\n", 2)[0]; !strings.Contains(title, "Custom title") {
+		t.Errorf("explicit WithTitle was overridden: title line %q", title)
 	}
 }
