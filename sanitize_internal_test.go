@@ -74,8 +74,7 @@ func TestSanitizeControlKeepRunes(t *testing.T) {
 }
 
 // TestSanitizeControlPreservesLegitNames guards the fast path: a name with no
-// control characters must be returned byte-for-byte unchanged, so the fuzzy
-// highlight offsets computed against the original name stay aligned.
+// control characters must be returned byte-for-byte unchanged.
 func TestSanitizeControlPreservesLegitNames(t *testing.T) {
 	for _, name := range []string{"main.go", "café.txt", "a b c", "RÉSUMÉ.PDF", "日本語.md"} {
 		if got := sanitizeControl(name); got != name {

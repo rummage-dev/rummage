@@ -193,7 +193,9 @@ func truncateTail(s string, width int) string {
 // unicode.IsControl covers — with '?'. Each byte that is not valid UTF-8 is
 // replaced with '?' too: a raw 0x9B decodes as U+FFFD, not as a control rune,
 // yet 8-bit terminals read it as CSI. Legitimate names (valid UTF-8 with no
-// control characters) are returned unchanged.
+// control characters) are returned unchanged. Every replacement is exactly one
+// rune, so the output has as many runes as the input decodes to; highlightName
+// relies on this to map match offsets.
 //
 // Runes listed in keep are passed through unchanged; callers preserve '\n' and
 // '\t' for multi-line preview text, which clipLines handles separately.
@@ -283,7 +285,7 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 
 	var name string
 	if len(matched) > 0 && !isSelected {
-		name = highlightName(displayName, baseStyle, m.styles.Match, matched)
+		name = highlightName(displayName, e.Name, baseStyle, m.styles.Match, matched)
 	} else {
 		name = baseStyle.Render(displayName)
 	}
@@ -298,22 +300,34 @@ func (m Model) renderEntry(e FileEntry, isCursor, isSelected bool, width int, ma
 	return prefix + marker + name + "  " + size
 }
 
-// highlightName renders s with matched characters in the match style and the
-// rest in the base style. matched holds byte offsets into the original name (as
-// returned by the fuzzy matcher); offsets beyond the displayed (possibly
-// truncated) name are simply never reached.
-func highlightName(s string, base, match lipgloss.Style, matched []int) string {
-	set := make(map[int]bool, len(matched))
+// highlightName renders s, the sanitized and possibly truncated display form of
+// name, with matched characters in the match style and the rest in the base
+// style. matched holds byte offsets into name (as returned by the fuzzy
+// matcher). Sanitizing can shorten a rune (U+0085 becomes '?'), so the offsets
+// are mapped by rune position, which sanitizeControl preserves; offsets beyond
+// the displayed name are simply never reached.
+func highlightName(s, name string, base, match lipgloss.Style, matched []int) string {
+	offsets := make(map[int]bool, len(matched))
 	for _, i := range matched {
-		set[i] = true
+		offsets[i] = true
+	}
+	hit := make(map[int]bool, len(matched))
+	n := 0
+	for i := range name {
+		if offsets[i] {
+			hit[n] = true
+		}
+		n++
 	}
 	var b strings.Builder
-	for bytePos, r := range s {
-		if set[bytePos] {
+	n = 0
+	for _, r := range s {
+		if hit[n] {
 			b.WriteString(match.Render(string(r)))
 		} else {
 			b.WriteString(base.Render(string(r)))
 		}
+		n++
 	}
 	return b.String()
 }
