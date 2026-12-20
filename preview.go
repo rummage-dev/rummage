@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -140,7 +142,8 @@ func isBinary(data []byte) bool {
 }
 
 // clipLines splits text into at most height lines, expands tabs, and clips each
-// line to width cells.
+// line to width cells. Clipping measures display width, so escape sequences
+// cost nothing and are never cut, and wide runes count as two cells.
 func clipLines(text string, width, height int) []string {
 	expanded := strings.ReplaceAll(text, "\t", "    ")
 	raw := strings.Split(strings.TrimRight(expanded, "\n"), "\n")
@@ -149,22 +152,7 @@ func clipLines(text string, width, height int) []string {
 		if len(lines) >= height {
 			break
 		}
-		lines = append(lines, clipWidth(ln, width))
+		lines = append(lines, ansi.Truncate(ln, width, "…"))
 	}
 	return lines
-}
-
-// clipWidth truncates s to width runes, appending an ellipsis when shortened.
-func clipWidth(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	r := []rune(s)
-	if len(r) <= width {
-		return s
-	}
-	if width == 1 {
-		return "…"
-	}
-	return string(r[:width-1]) + "…"
 }
