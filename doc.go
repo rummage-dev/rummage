@@ -50,9 +50,11 @@
 // # Embedding
 //
 // The Pick functions run their own Bubble Tea program. To use the picker inside
-// yours, build a [Model] with [New], forward messages to its Update, and watch
-// for a [DoneMsg] (or check [Model.State]) to read the result with
-// [Model.SelectedPaths].
+// yours (Bubble Tea v2, charm.land/bubbletea/v2), build a [Model] with [New].
+// Like the components in Bubbles, it is a sub-model rather than a tea.Model:
+// call its Init, forward messages to its Update and keep the Model it returns,
+// place its View string in your own tea.View, and watch for a [DoneMsg] (or
+// check [Model.State]) to read the result with [Model.SelectedPaths].
 //
 // # Filesystems
 //

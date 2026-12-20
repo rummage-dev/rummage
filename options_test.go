@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -212,14 +212,14 @@ func TestWithKeyMap(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// 'q' should NOT quit (we rebound cancel to 'x').
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+	m = updated
 
 	// Should still be running (view should have content).
-	view := m.View()
+	view := plainView(m)
 	if view == "" {
 		t.Error("'q' should not quit when cancel is rebound to 'x'")
 	}
@@ -250,11 +250,11 @@ func TestWithKeyMapCustomSelectKey(t *testing.T) {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	m = updated.(finder.Model)
+	m = updated
 
 	// 'f' should select the file.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
+	m = updated
 
 	selected := m.SelectedPath()
 	if selected == "" {

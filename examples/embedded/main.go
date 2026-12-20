@@ -1,8 +1,10 @@
 // Embedded example shows how to embed the picker as a sub-model inside your
 // own Bubble Tea program, rather than using the standalone Pick* API.
 //
-// The parent owns the tea.Program. It forwards messages to the picker, watches
-// for finder.DoneMsg to learn the result, and then switches to its own view.
+// The parent owns the tea.Program. It forwards messages to the picker, keeps
+// the finder.Model that Update returns, renders the picker's View string in its
+// own tea.View (with the alternate screen), and watches for finder.DoneMsg to
+// learn the result.
 //
 // Usage:
 //
@@ -13,7 +15,7 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -41,7 +43,7 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Let the parent always quit on ctrl+c, even while the picker is active.
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyCtrlC {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
 		return m, tea.Quit
 	}
 
@@ -60,23 +62,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.picking {
-		updated, cmd := m.picker.Update(msg)
-		m.picker = updated.(finder.Model)
+		var cmd tea.Cmd
+		m.picker, cmd = m.picker.Update(msg)
 		return m, cmd
 	}
 
 	return m, nil
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
+	var v tea.View
 	if m.picking {
-		return m.picker.View()
+		v.SetContent(m.picker.View())
 	}
-	return ""
+	v.AltScreen = true
+	return v
 }
 
 func main() {
-	p := tea.NewProgram(initialModel(), tea.WithAltScreen())
+	p := tea.NewProgram(initialModel())
 	final, err := p.Run()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/sahilm/fuzzy"
 	"golang.org/x/term"
 )
@@ -33,7 +33,10 @@ type DoneMsg struct {
 	Paths []string
 }
 
-// Model is the bubbletea model for the file picker.
+// Model is the file picker as a Bubble Tea sub-model. It has the Init, Update
+// and View methods of the components in Bubbles: Update returns a Model rather
+// than a tea.Model, and View returns a string, so a parent program calls them
+// from its own model instead of passing a Model to tea.NewProgram.
 type Model struct {
 	options  Options
 	keys     KeyMap
@@ -149,7 +152,8 @@ func NewModel(opts Options) Model {
 	return m
 }
 
-// Init implements tea.Model.
+// Init returns the command that reads the start directory. A parent program
+// runs it from its own Init.
 func (m Model) Init() tea.Cmd {
 	return m.readDir()
 }
@@ -171,7 +175,7 @@ func (m Model) Done() bool {
 // finish marks the picker as finished. In standalone mode (the Pick* API) it
 // ends the program with tea.Quit; when embedded it emits a DoneMsg so the
 // parent program can react.
-func (m Model) finish(s State) (tea.Model, tea.Cmd) {
+func (m Model) finish(s State) (Model, tea.Cmd) {
 	m.state = s
 	if m.standalone {
 		m.quitting = true
@@ -248,8 +252,10 @@ func (m Model) readDir() tea.Cmd {
 	}
 }
 
-// Update implements tea.Model.
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// Update handles a message and returns the updated model and an optional
+// command, like the Update method of a Bubble Tea model. A parent program
+// stores the returned Model and runs the command.
+func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -295,22 +301,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clipPreview()
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.Done() {
 			return m, nil
 		}
 		prev := m.currentPath()
-		updated, cmd := m.handleKey(msg)
-		nm, ok := updated.(Model)
-		if !ok {
-			return updated, cmd
-		}
+		nm, cmd := m.handleKey(msg)
 		// Refresh the preview only when the selection changed and no directory
 		// read is pending (a pending read refreshes via dirReadMsg instead).
 		if cmd == nil && nm.currentPath() != prev {
 			cmd = nm.loadPreview()
 		}
 		return nm, cmd
+
+	case tea.PasteMsg:
+		prev := m.currentPath()
+		m.handlePaste(msg.Content)
+		if m.currentPath() != prev {
+			return m, m.loadPreview()
+		}
+		return m, nil
 	}
 
 	return m, nil
@@ -324,7 +334,7 @@ func (m Model) currentPath() string {
 	return ""
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
@@ -418,7 +428,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // handleNavigate handles right/l — always navigates into directories.
 // In multi-select mode, selections are preserved across directories.
-func (m Model) handleNavigate() (tea.Model, tea.Cmd) {
+func (m Model) handleNavigate() (Model, tea.Cmd) {
 	if len(m.entries) == 0 {
 		return m, nil
 	}
@@ -431,7 +441,7 @@ func (m Model) handleNavigate() (tea.Model, tea.Cmd) {
 }
 
 // handleSelectDir handles 's' — selects the current working directory.
-func (m Model) handleSelectDir() (tea.Model, tea.Cmd) {
+func (m Model) handleSelectDir() (Model, tea.Cmd) {
 	if m.options.Mode == ModeFolder || m.options.Mode == ModeAny {
 		m.entries = []FileEntry{{
 			Name:  ".",
@@ -444,7 +454,7 @@ func (m Model) handleSelectDir() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleSelectionKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleSelectionKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if len(m.entries) == 0 {
 		return m, nil
 	}
@@ -518,8 +528,8 @@ func (m Model) handleSelectionKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type {
+func (m Model) handleSearchKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEscape:
 		m.searching = false
 		m.searchTerm = ""
@@ -548,22 +558,30 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterEntries()
 		return m, nil
 
-	case tea.KeyRunes:
-		m.searchTerm += string(msg.Runes)
-		m.filterEntries()
-		return m, nil
-
-	case tea.KeySpace:
-		m.searchTerm += " "
-		m.filterEntries()
+	default:
+		if msg.Text != "" {
+			m.searchTerm += msg.Text
+			m.filterEntries()
+		}
 		return m, nil
 	}
-	return m, nil
+}
+
+// handlePaste adds bracketed-paste text to the search term or to the new file
+// or folder name, as if it had been typed. Elsewhere a paste is ignored.
+func (m *Model) handlePaste(text string) {
+	switch {
+	case m.searching:
+		m.searchTerm += text
+		m.filterEntries()
+	case m.inputMode == inputNewFile || m.inputMode == inputNewFolder:
+		m.inputText += text
+	}
 }
 
 // handleInputKey processes keyboard input during interactive prompts
 // (new file, new folder, confirm delete).
-func (m Model) handleInputKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleInputKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch m.inputMode {
 	case inputNewFile, inputNewFolder:
 		return m.handleCreateInput(msg)
@@ -573,8 +591,8 @@ func (m Model) handleInputKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleCreateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type {
+func (m Model) handleCreateInput(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEscape:
 		m.inputMode = inputNone
 		m.inputText = ""
@@ -630,20 +648,15 @@ func (m Model) handleCreateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	default:
-		switch msg.Type {
-		case tea.KeyRunes:
-			m.inputText += string(msg.Runes)
-		case tea.KeySpace:
-			m.inputText += " "
-		}
+		m.inputText += msg.Text
 		return m, nil
 	}
 }
 
-func (m Model) handleDeleteConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleDeleteConfirm(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m.inputMode = inputNone
 
-	if msg.Type == tea.KeyRunes && len(msg.Runes) > 0 && (msg.Runes[0] == 'y' || msg.Runes[0] == 'Y') {
+	if msg.Text == "y" || msg.Text == "Y" {
 		w, ok := m.fsys.(WritableFileSystem)
 		if !ok {
 			m.statusMsg = readOnlyMsg

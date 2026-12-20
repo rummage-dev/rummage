@@ -1,6 +1,6 @@
 package finder
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 // Styles holds all visual styles for the picker UI.
 type Styles struct {
@@ -13,7 +13,6 @@ type Styles struct {
 	File          lipgloss.Style
 	HiddenFile    lipgloss.Style
 	FileSize      lipgloss.Style
-	Permission    lipgloss.Style
 	StatusBar     lipgloss.Style
 	SearchPrompt  lipgloss.Style
 	SearchText    lipgloss.Style
@@ -21,7 +20,6 @@ type Styles struct {
 	HelpKey       lipgloss.Style
 	HelpDesc      lipgloss.Style
 	HelpSep       lipgloss.Style
-	Border        lipgloss.Style
 	Preview       lipgloss.Style
 	PreviewBorder lipgloss.Style
 	Match         lipgloss.Style
@@ -67,9 +65,6 @@ func DefaultStyles() Styles {
 			Width(10).
 			Align(lipgloss.Right),
 
-		Permission: lipgloss.NewStyle().
-			Foreground(lipgloss.Color("243")),
-
 		StatusBar: lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241")).
 			PaddingTop(1),
@@ -93,11 +88,6 @@ func DefaultStyles() Styles {
 
 		HelpSep: lipgloss.NewStyle().
 			Foreground(lipgloss.Color("237")),
-
-		Border: lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("62")).
-			Padding(1, 2),
 
 		Preview: lipgloss.NewStyle().
 			Foreground(lipgloss.Color("250")),

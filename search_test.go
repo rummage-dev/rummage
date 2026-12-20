@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
 )
 
@@ -20,7 +20,7 @@ func setupSearchModel(t *testing.T, dir string) finder.Model {
 	cmd := m.Init()
 	msg := cmd()
 	updated, _ := m.Update(msg)
-	return updated.(finder.Model)
+	return updated
 }
 
 func TestSearchFiltersEntries(t *testing.T) {
@@ -32,16 +32,16 @@ func TestSearchFiltersEntries(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Press '/' to start search.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 
 	// Type "alpha".
 	for _, r := range "alpha" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go to be visible during search")
 	}
@@ -61,17 +61,17 @@ func TestSearchEscRestoresAll(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Start search and type something.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	m = updated
 
 	// Press esc to cancel search.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = updated
 
 	// All entries should be restored.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go after cancelling search")
 	}
@@ -88,19 +88,19 @@ func TestSearchEnterAcceptsFiltered(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "beta".
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 	for _, r := range "beta" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 
 	// Press enter to accept filtered results.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated
 
 	// Should only show beta.go.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "beta.go") {
 		t.Error("expected beta.go after accepting search")
 	}
@@ -118,25 +118,25 @@ func TestSearchBackspaceWidensResults(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "alph" — only alpha.go matches.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 	for _, r := range "alph" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "alto.go") {
 		t.Error("alto.go should be hidden when searching 'alph'")
 	}
 
 	// Backspace twice to "al" — both alpha.go and alto.go contain "al".
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m = updated
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m = updated
 
-	view = m.View()
+	view = plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go with search 'al'")
 	}
@@ -157,14 +157,14 @@ func TestSearchCaseInsensitive(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Search for "readme" (lowercase) should match both.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 	for _, r := range "readme" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "README.md") {
 		t.Error("expected README.md to match case-insensitive search")
 	}
@@ -184,17 +184,17 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 	m := setupSearchModel(t, dir)
 
 	// Start search.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 
 	// Type a character then backspace to empty.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
-	m = updated.(finder.Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	m = updated
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m = updated
 
 	// All entries should be visible with empty search term.
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") || !strings.Contains(view, "beta.go") {
 		t.Error("expected all entries visible with empty search term")
 	}
@@ -203,11 +203,11 @@ func TestSearchEmptyTermShowsAll(t *testing.T) {
 // typeSearch starts a search and types the given term into the model.
 func typeSearch(t *testing.T, m finder.Model, term string) finder.Model {
 	t.Helper()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	m = updated
 	for _, r := range term {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 	return m
 }
@@ -221,7 +221,7 @@ func TestFuzzySearchRanksContiguousHigher(t *testing.T) {
 	m := setupSearchModel(t, dir)
 	m = typeSearch(t, m, "cfg")
 
-	view := m.View()
+	view := plainView(m)
 	cfgIdx := strings.Index(view, "cfg.go")
 	configIdx := strings.Index(view, "config.go")
 
@@ -244,7 +244,7 @@ func TestFuzzySearchMatchesSubsequence(t *testing.T) {
 	m := setupSearchModel(t, dir)
 	m = typeSearch(t, m, "ago")
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "alpha.go") {
 		t.Error("expected alpha.go to match subsequence 'ago' with fuzzy search")
 	}
@@ -264,11 +264,11 @@ func TestSubstringSearchOptOut(t *testing.T) {
 	m := finder.NewModel(opts)
 	cmd := m.Init()
 	updated, _ := m.Update(cmd())
-	m = updated.(finder.Model)
+	m = updated
 
 	// With substring matching, "ago" is NOT a substring of "alpha.go".
 	m = typeSearch(t, m, "ago")
-	view := m.View()
+	view := plainView(m)
 	if strings.Contains(view, "alpha.go") {
 		t.Error("substring opt-out should not match 'ago' against alpha.go")
 	}
@@ -279,17 +279,17 @@ func TestCreateFileTrailingSlashCreatesDir(t *testing.T) {
 	m := setupInteractiveModel(t, dir)
 
 	// Press 'n' to start new file prompt.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m = updated
 
 	// Type "mydir/" — trailing slash means create directory.
 	for _, r := range "mydir/" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		m = updated.(finder.Model)
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = updated
 	}
 
 	// Press enter.
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if cmd == nil {
 		t.Fatal("expected readDir command after creating")
@@ -315,15 +315,15 @@ func TestSearchAcceptsSpace(t *testing.T) {
 	opts.StartDir = dir
 	m := finder.NewModel(opts)
 	updated, _ := m.Update(m.Init()())
-	m = updated.(finder.Model)
+	m = updated
 
 	m = typeSearch(t, m, "my")
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	m = updated.(finder.Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	m = updated.(finder.Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = updated
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m = updated
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "/my n_") {
 		t.Errorf("expected search prompt to show the space:\n%s", view)
 	}
@@ -335,5 +335,41 @@ func TestSearchAcceptsSpace(t *testing.T) {
 	}
 	if strings.Contains(view, "selected") {
 		t.Errorf("space while searching must not toggle a selection:\n%s", view)
+	}
+}
+
+func TestSearchAcceptsPaste(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "my notes.txt", "")
+	createFile(t, dir, "mynotes.txt", "")
+
+	m := setupSearchModel(t, dir)
+	m = typeSearch(t, m, "")
+	m, _ = m.Update(tea.PasteMsg{Content: "my n"})
+
+	view := plainView(m)
+	if !strings.Contains(view, "/my n_") {
+		t.Errorf("expected search prompt to show the pasted text:\n%s", view)
+	}
+	if !strings.Contains(view, "my notes.txt") {
+		t.Errorf("expected 'my notes.txt' to match:\n%s", view)
+	}
+	if strings.Contains(view, "mynotes.txt") {
+		t.Errorf("expected 'mynotes.txt' to be filtered out:\n%s", view)
+	}
+}
+
+func TestPasteIgnoredWhileBrowsing(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "a.txt", "")
+
+	m := setupSearchModel(t, dir)
+	before := plainView(m)
+	m, cmd := m.Update(tea.PasteMsg{Content: "q/s"})
+	if cmd != nil || m.Done() {
+		t.Fatalf("paste while browsing acted as keys: cmd=%v state=%v", cmd != nil, m.State())
+	}
+	if got := plainView(m); got != before {
+		t.Errorf("paste while browsing changed the view:\n%s", got)
 	}
 }
