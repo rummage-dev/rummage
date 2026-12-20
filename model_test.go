@@ -653,7 +653,7 @@ func TestMultiSelectSelectedPathIsDeterministic(t *testing.T) {
 	if len(paths) != 5 {
 		t.Fatalf("expected 5 selected paths, got %v", paths)
 	}
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		if got := m.SelectedPath(); got != paths[0] {
 			t.Fatalf("SelectedPath() = %q on call %d, want first sorted path %q", got, i, paths[0])
 		}
@@ -685,9 +685,9 @@ func TestLongPathTruncation(t *testing.T) {
 
 	view := plainView(m)
 	// The path line should contain the ellipsis if it was truncated.
-	lines := strings.Split(view, "\n")
+	lines := strings.SplitSeq(view, "\n")
 	// Path is the second non-empty line (after title).
-	for _, line := range lines {
+	for line := range lines {
 		if strings.Contains(line, "here") {
 			// Should end with the dir name but be truncated at the left.
 			if len(deep) > 36 && !strings.Contains(line, "…") {
@@ -813,7 +813,7 @@ func TestHiddenNotForcedAllowsToggle(t *testing.T) {
 
 func TestPageUpDown(t *testing.T) {
 	dir := t.TempDir()
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		createFile(t, dir, "file"+string(rune('a'+i/26))+string(rune('a'+i%26))+".txt", "")
 	}
 

@@ -32,10 +32,7 @@ func (m Model) layout() (listW, prevW, prevH int) {
 	}
 	const overhead = 2 // PreviewBorder left border + left padding
 
-	prevW = m.width * 2 / 5
-	if prevW < previewMinPaneWidth {
-		prevW = previewMinPaneWidth
-	}
+	prevW = max(m.width*2/5, previewMinPaneWidth)
 	if m.width-prevW-overhead < listMinWidth {
 		prevW = m.width - overhead - listMinWidth
 	}
@@ -142,10 +139,7 @@ func (m Model) buildPreview(e FileEntry, _, height int) string {
 			return b.String()
 		}
 		children := buildEntries(m.fsys, e.Path, raw, m.options.ShowHidden, nil, nil)
-		limit := height - 3
-		if limit < 1 {
-			limit = 1
-		}
+		limit := max(height-3, 1)
 		for i, ce := range children {
 			if i >= limit {
 				fmt.Fprintf(&b, "… +%d more", len(children)-i)

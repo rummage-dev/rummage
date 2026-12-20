@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -261,12 +262,7 @@ func matchesAnyFilter(name string, filters []string) bool {
 // normalized lowercase leading-dot form (see WithExtensions).
 func matchesAnyExtension(name string, extensions []string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
-	for _, want := range extensions {
-		if ext == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(extensions, ext)
 }
 
 // passesFilters reports whether a file name should be visible given the glob

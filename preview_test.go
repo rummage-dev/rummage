@@ -161,7 +161,7 @@ func TestPreviewStableHeight(t *testing.T) {
 // height must stay constant.
 func TestPreviewFitsTerminalWhileScrolling(t *testing.T) {
 	dir := t.TempDir()
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		// Vary content length so previews differ in height.
 		body := strings.Repeat("x\n", (i*9)%150)
 		createFile(t, dir, fmt.Sprintf("file_%02d.txt", i), body)
@@ -171,7 +171,7 @@ func TestPreviewFitsTerminalWhileScrolling(t *testing.T) {
 	m := loadPreview(t, previewOpts(dir), 60, height) // narrow → help bar wraps
 
 	first := strings.Count(plainView(m), "\n") + 1
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		n := strings.Count(plainView(m), "\n") + 1
 		if n > height {
 			t.Fatalf("frame %d is %d lines, exceeds terminal height %d (would scroll/jump)", i, n, height)
@@ -189,7 +189,7 @@ func TestPreviewFitsTerminalWhileScrolling(t *testing.T) {
 // at any size, including very small ones.
 func TestViewNeverWrapsOrOverflows(t *testing.T) {
 	dir := t.TempDir()
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		createFile(t, dir, fmt.Sprintf("file_%02d.txt", i), strings.Repeat("x\n", (i*9)%150))
 	}
 
@@ -199,7 +199,7 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 		opts.Title = "Pick a file (→/l to enter dirs, / to search)" // long, multibyte
 		m := loadPreview(t, opts, s.w, s.h)
 
-		for i := 0; i < 40; i++ {
+		for i := range 40 {
 			lines := strings.Split(plainView(m), "\n")
 			if len(lines) > s.h {
 				t.Errorf("%dx%d frame %d: %d rows exceeds height %d", s.w, s.h, i, len(lines), s.h)
