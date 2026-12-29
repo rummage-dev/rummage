@@ -127,7 +127,9 @@ func TestBuildPreview(t *testing.T) {
 		{"note.txt", 10, []string{"note.txt\n-rw-r--r--  12 B\n\n", "line1\n\tline2"}},
 		{"bin.dat", 10, []string{"(binary file)"}},
 		{"dir", 10, []string{"dir/\n", "sub/\nx.txt\ny\n"}},
-		{"many", 5, []string{"a\nb\n… +3 more"}},
+		{"many", 4, []string{"\n\n… +5 more"}},
+		{"many", 5, []string{"a\n… +4 more"}},
+		{"many", 8, []string{"a\nb\nc\nd\ne.txt\n"}},
 	}
 	for _, tc := range cases {
 		got := BuildPreview(fsys, byName[tc.name], tc.height, false).String()
@@ -136,6 +138,10 @@ func TestBuildPreview(t *testing.T) {
 				t.Errorf("preview of %s = %q, want it to contain %q", tc.name, got, w)
 			}
 		}
+	}
+	short := BuildPreview(fsys, byName["many"], 3, false).String()
+	if _, body, ok := strings.Cut(short, "\n\n"); !ok || body != "" {
+		t.Errorf("three-row preview = %q, want only the header", short)
 	}
 	if got := BuildPreview(fsys, byName["dir"], 10, true).String(); !strings.Contains(got, ".h\n") {
 		t.Errorf("hidden child missing with showHidden: %q", got)

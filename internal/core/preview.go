@@ -123,13 +123,19 @@ func buildPreview(fsys FileSystem, e Entry, height int, showHidden bool) string 
 	fmt.Fprintf(&b, "%s\n%s  %s\n\n", name, e.Mode.String(), FormatSize(e.Size))
 
 	if e.IsDir {
+		limit := height - 3 // rows below the metadata header
+		if limit <= 0 {
+			return b.String()
+		}
 		raw, err := fsys.ReadDir(e.Path)
 		if err != nil {
 			fmt.Fprintf(&b, "(cannot read: %v)", err)
 			return b.String()
 		}
 		children := BuildEntries(fsys, e.Path, raw, showHidden, nil, nil)
-		limit := max(height-3, 1)
+		if len(children) > limit {
+			limit-- // reserve the last row for the remaining count
+		}
 		for i, ce := range children {
 			if i >= limit {
 				fmt.Fprintf(&b, "… +%d more", len(children)-i)
