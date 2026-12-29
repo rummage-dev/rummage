@@ -139,6 +139,10 @@ func TestBuildPreview(t *testing.T) {
 			}
 		}
 	}
+	short := BuildPreview(fsys, byName["many"], 3, false).String()
+	if _, body, ok := strings.Cut(short, "\n\n"); !ok || body != "" {
+		t.Errorf("three-row preview = %q, want only the header", short)
+	}
 	if got := BuildPreview(fsys, byName["dir"], 10, true).String(); !strings.Contains(got, ".h\n") {
 		t.Errorf("hidden child missing with showHidden: %q", got)
 	}
