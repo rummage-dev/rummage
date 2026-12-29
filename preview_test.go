@@ -89,6 +89,20 @@ func TestPreviewDirectoryListing(t *testing.T) {
 	}
 }
 
+func TestPreviewDirectoryOverflow(t *testing.T) {
+	opts := finder.DefaultOptions()
+	finder.WithFS(fstest.MapFS{
+		"sub/a.txt": {}, "sub/b.txt": {}, "sub/c.txt": {}, "sub/.hidden": {},
+	})(&opts)
+	opts.Preview = true
+	opts.Height = 5 // three header rows, one child and the count
+
+	view := plainView(loadPreview(t, opts, 120, 40))
+	if !strings.Contains(view, "a.txt") || !strings.Contains(view, "… +2 more") || strings.Contains(view, "b.txt") {
+		t.Errorf("expected one child and the remaining count in the preview pane:\n%s", view)
+	}
+}
+
 func TestPreviewBinaryFile(t *testing.T) {
 	dir := t.TempDir()
 	createFile(t, dir, "bin.dat", "abc\x00\x01\x02def")
