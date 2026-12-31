@@ -19,7 +19,7 @@ func (m Model) loadPreview(p core.LoadPreview) tea.Cmd {
 			// ANSI styling, so its output is deliberately not sanitized.
 			ev.Raw = core.RawANSI(fn(FileEntry(p.Entry), p.Width, p.Height))
 		} else {
-			ev.Text = core.BuildPreview(fsys, p.Entry, p.Height, p.ShowHidden)
+			ev.Text, ev.Children = core.BuildPreview(fsys, p.Entry, p.Height, p.ShowHidden)
 		}
 		return ev
 	}

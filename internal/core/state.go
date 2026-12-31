@@ -43,6 +43,8 @@ type Config struct {
 	Interactive bool
 	FuzzySearch bool
 	Preview     bool
+	// PreviewFrame is the width of the border and padding around the pane.
+	PreviewFrame int
 	// Resolve, when set, maps every directory the picker navigates to, for
 	// symlink expansion.
 	Resolve func(string) string
@@ -202,8 +204,8 @@ func (s *State) Apply(ev Event) Effects {
 		}
 		s.preview.text = ev.Text
 		s.preview.raw = ev.Raw
+		s.preview.children = ev.Children
 		s.preview.loading = false
-		s.clipPreview()
 		return Effects{}
 
 	case Key:
@@ -231,13 +233,18 @@ func (s *State) Apply(ev Event) Effects {
 	return Effects{}
 }
 
-// refreshPreview loads the preview when the highlighted entry changed and no
-// other effect is pending (a directory read refreshes it via DirRead instead).
+// refreshPreview loads the preview when the highlighted entry changed or a
+// closed prompt left the pane taller, and no other effect is pending (a
+// directory read refreshes it via DirRead instead).
 func (s *State) refreshPreview(fx Effects, prev string) Effects {
-	if fx.none() && s.currentPath() != prev {
-		fx.Preview = s.loadPreview()
+	if !fx.none() || s.Done() {
+		return fx
 	}
-	return fx
+	if s.currentPath() != prev {
+		fx.Preview = s.loadPreview()
+		return fx
+	}
+	return s.resizePreview()
 }
 
 func (s *State) readDir() Effects {

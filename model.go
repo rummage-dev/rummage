@@ -121,6 +121,7 @@ func NewModel(opts Options) Model {
 			Interactive:  opts.Interactive,
 			FuzzySearch:  opts.FuzzySearch,
 			Preview:      opts.Preview,
+			PreviewFrame: styles.PreviewBorder.GetHorizontalFrameSize(),
 			Resolve:      resolve,
 			Help:         helpKeys(keys),
 			HelpWidth:    func(it core.HelpItem) int { return lipgloss.Width(renderHelpItem(styles, it)) },

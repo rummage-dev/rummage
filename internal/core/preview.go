@@ -31,11 +31,11 @@ type previewCache struct {
 	seq  uint64
 	text SafeText
 	raw  RawANSI
+	// children is the number of entries in the directory text lists.
+	children int
 	// w and h are the pane size the latest load was built for.
 	w, h    int
 	loading bool
-	// clipW and clipH are the size the content was last fitted to.
-	clipW, clipH int
 }
 
 // layout returns the content width of the file list, and the content width and
@@ -45,16 +45,14 @@ func (s *State) layout() (listW, prevW, prevH int) {
 	if !s.cfg.Preview || s.width < previewMinTotalWidth {
 		return s.width, 0, 0
 	}
-	const overhead = 2 // PreviewBorder left border + left padding
-
 	prevW = max(s.width*2/5, previewMinPaneWidth)
-	if s.width-prevW-overhead < listMinWidth {
-		prevW = s.width - overhead - listMinWidth
+	if s.width-prevW-s.cfg.PreviewFrame < listMinWidth {
+		prevW = s.width - s.cfg.PreviewFrame - listMinWidth
 	}
 	if prevW < previewMinPaneWidth {
 		return s.width, 0, 0
 	}
-	return s.width - prevW - overhead, prevW, s.visibleRows()
+	return s.width - prevW - s.cfg.PreviewFrame, prevW, s.visibleRows()
 }
 
 // loadPreview shows the placeholder for the highlighted entry and asks for its
@@ -65,8 +63,8 @@ func (s *State) loadPreview() *LoadPreview {
 	p.path = ""
 	p.text = SafeText{}
 	p.raw = ""
+	p.children = 0
 	p.loading = false
-	p.clipW, p.clipH = 0, 0
 
 	if !s.cfg.Preview {
 		return nil
@@ -83,54 +81,74 @@ func (s *State) loadPreview() *LoadPreview {
 	p.path = e.Path
 	p.w, p.h = prevW, prevH
 	p.loading = true
-	p.clipW, p.clipH = prevW, prevH
 	return &LoadPreview{Entry: e, Seq: p.seq, Width: prevW, Height: prevH, ShowHidden: s.showHidden}
 }
 
-// resizePreview re-clips the cached preview to the current pane size when the
-// pane shrinks or keeps its size. It reloads when the pane grows beyond the
-// size the preview was built for, or when the cache does not belong to the
-// highlighted entry, e.g. when the pane first becomes visible.
+// resizePreview keeps the cached preview, which Frame fits to the pane, when
+// the pane shrinks or keeps its size. It reloads when the pane grows beyond the
+// size the preview was built for, showing the cached one meanwhile, or when the
+// cache does not belong to the highlighted entry, e.g. when the pane first
+// becomes visible.
 func (s *State) resizePreview() Effects {
 	_, prevW, prevH := s.layout()
-	if s.preview.path == "" || s.preview.path != s.currentPath() || prevW > s.preview.w || prevH > s.preview.h {
+	p := &s.preview
+	if p.path == "" || p.path != s.currentPath() {
 		return Effects{Preview: s.loadPreview()}
 	}
-	s.clipPreview()
+	if prevW > p.w || prevH > p.h {
+		old := *p
+		fx := Effects{Preview: s.loadPreview()}
+		p.text, p.raw, p.children, p.loading = old.text, old.raw, old.children, old.loading
+		return fx
+	}
 	return Effects{}
 }
 
-// clipPreview fits the cached preview, or the placeholder while it is loading,
-// to the pane.
-func (s *State) clipPreview() {
-	_, s.preview.clipW, s.preview.clipH = s.layout()
+// previewHeaderRows is the height of the metadata header of a built-in preview.
+const previewHeaderRows = 3
+
+func moreChildren(n int) string {
+	return fmt.Sprintf("… +%d more", n)
+}
+
+// fitListing cuts the preview of a directory with the given number of children
+// to height rows, the last one counting the children it leaves out.
+func fitListing(text SafeText, children, height int) SafeText {
+	lines := strings.Split(strings.TrimSuffix(text.String(), "\n"), "\n")
+	shown := height - previewHeaderRows - 1
+	if children == 0 || shown < 0 || len(lines) <= height {
+		return text
+	}
+	lines = append(lines[:height-1], moreChildren(children-shown))
+	return Sanitize(strings.Join(lines, "\n"), '\n', '\t')
 }
 
 // BuildPreview produces the built-in preview of an entry, sanitized but keeping
 // '\n' and '\t': a metadata header followed by a directory listing or a
-// file's head.
-func BuildPreview(fsys FileSystem, e Entry, height int, showHidden bool) SafeText {
-	return Sanitize(buildPreview(fsys, e, height, showHidden), '\n', '\t')
+// file's head. For a listing it also returns the number of children.
+func BuildPreview(fsys FileSystem, e Entry, height int, showHidden bool) (SafeText, int) {
+	text, children := buildPreview(fsys, e, height, showHidden)
+	return Sanitize(text, '\n', '\t'), children
 }
 
-func buildPreview(fsys FileSystem, e Entry, height int, showHidden bool) string {
+func buildPreview(fsys FileSystem, e Entry, height int, showHidden bool) (string, int) {
 	var b strings.Builder
 
-	name := e.Name
+	name := Sanitize(e.Name).String()
 	if e.IsDir {
 		name += "/"
 	}
 	fmt.Fprintf(&b, "%s\n%s  %s\n\n", name, e.Mode.String(), FormatSize(e.Size))
 
 	if e.IsDir {
-		limit := height - 3 // rows below the metadata header
+		limit := height - previewHeaderRows
 		if limit <= 0 {
-			return b.String()
+			return b.String(), 0
 		}
 		raw, err := fsys.ReadDir(e.Path)
 		if err != nil {
 			fmt.Fprintf(&b, "(cannot read: %v)", err)
-			return b.String()
+			return b.String(), 0
 		}
 		children := BuildEntries(fsys, e.Path, raw, showHidden, nil, nil)
 		if len(children) > limit {
@@ -138,37 +156,37 @@ func buildPreview(fsys FileSystem, e Entry, height int, showHidden bool) string 
 		}
 		for i, ce := range children {
 			if i >= limit {
-				fmt.Fprintf(&b, "… +%d more", len(children)-i)
+				b.WriteString(moreChildren(len(children) - i))
 				break
 			}
-			cn := ce.Name
+			cn := Sanitize(ce.Name).String()
 			if ce.IsDir {
 				cn += "/"
 			}
 			b.WriteString(cn)
 			b.WriteString("\n")
 		}
-		return b.String()
+		return b.String(), len(children)
 	}
 
 	f, err := fsys.Open(e.Path)
 	if err != nil {
 		fmt.Fprintf(&b, "(cannot preview: %v)", err)
-		return b.String()
+		return b.String(), 0
 	}
 	defer func() { _ = f.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(f, previewMaxBytes))
 	if err != nil {
 		fmt.Fprintf(&b, "(cannot preview: %v)", err)
-		return b.String()
+		return b.String(), 0
 	}
 	if isBinary(data) {
 		b.WriteString("(binary file)")
-		return b.String()
+		return b.String(), 0
 	}
 	b.Write(data)
-	return b.String()
+	return b.String(), 0
 }
 
 // isBinary reports whether data looks like a binary file. A NUL byte is a
