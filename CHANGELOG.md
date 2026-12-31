@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
+### Fixed
+
+- **The delete prompt could switch to another entry.** A directory read that
+  finished while "Delete x? (y/n)" was open replaced the list under the prompt,
+  and `y` then deleted a different entry, recursively. The prompt now stays on
+  the entry it named, or closes if that entry is no longer listed. Slow or
+  network drives made this most likely.
+- Deleting an entry in multi-select mode removes it from the selection, along
+  with everything selected below a deleted directory. Before, the picker could
+  return paths that no longer existed.
+- The cursor stays in place after a delete instead of jumping to the top of the
+  list, and the highlighted entry stays visible while the delete prompt is open.
+- The "Deleted: x" message stays until the next key press. It was cleared as
+  soon as the directory had been read again.
+- The built-in preview of a directory shows its `… +N more` line when entries do
+  not fit. The line was always cut off.
+
+### Changed
+
+- The `FileSystem` documentation now says that `Parent(Join(dir, name))` must
+  return the same `dir` string, even after the entry is deleted. The picker
+  relies on this to update a multi-selection after a delete.
+- `github.com/charmbracelet/x/ansi` is updated to v0.12.2.
+
 ## [0.6.0] - 2026-12-20
 
 No public API or behavior changes.
@@ -280,7 +306,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/rummage-dev/rummage/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/rummage-dev/rummage/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rummage-dev/rummage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rummage-dev/rummage/compare/v0.3.3...v0.4.0
