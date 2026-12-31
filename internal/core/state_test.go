@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -410,6 +411,27 @@ func TestStateDeleteKeepsCursorPosition(t *testing.T) {
 				t.Errorf("cursor on %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 60 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Height = 24
+	d := newDriver(t, cfg)
+	for range 35 {
+		d.press(ActDown)
+	}
+	for _, want := range []string{"f35", "f36", "f37"} {
+		d.press(ActDelete)
+		if got := d.cursorName(); got != want {
+			t.Errorf("highlighted row at the delete prompt = %q, want %q", got, want)
+		}
+		d.send(Key{Text: "y"})
 	}
 }
 

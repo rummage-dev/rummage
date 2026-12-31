@@ -372,6 +372,7 @@ func (s *State) key(k Key) Effects {
 		}
 		if len(s.entries) > 0 {
 			s.input = InputDelete
+			s.fixOffset()
 		}
 
 	default:
