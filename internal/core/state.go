@@ -253,6 +253,13 @@ func (s *State) dirRead(r DirRead) Effects {
 	if s.Done() {
 		return Effects{}
 	}
+	// The delete prompt acts on the highlighted entry, so it must close unless
+	// that same path can stay highlighted.
+	deleting := ""
+	if s.input == InputDelete {
+		deleting = s.currentPath()
+		s.input = InputNone
+	}
 	if r.Err != nil {
 		s.err = r.Err
 		s.entries = nil
@@ -276,6 +283,16 @@ func (s *State) dirRead(r DirRead) Effects {
 			}
 		}
 		s.returnTo = ""
+	}
+	if deleting != "" {
+		for i, e := range s.entries {
+			if e.Path == deleting {
+				s.input = InputDelete
+				s.cursor = i
+				s.fixOffset()
+				break
+			}
+		}
 	}
 	return Effects{Preview: s.loadPreview()}
 }
