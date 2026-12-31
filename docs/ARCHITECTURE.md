@@ -102,7 +102,7 @@ The state lives in `core.State`:
 | `matchIdx` | Fuzzy-matched byte offsets per entry path, used to highlight matches while searching |
 | `input` / `inputText` | Interactive create/delete prompt state |
 | `returnTo` | Remembers child dir name when navigating back (cursor memory) |
-| `statusMsg` | One-line message such as "Deleted: x" or a create/delete error; cleared by the next browsing key or successful directory read |
+| `statusMsg` | One-line message such as "Deleted: x" or a create/delete error; cleared by the next browsing key |
 | `pending` | A create or delete waiting for its `WriteDone` |
 | `preview` | Preview cache: the entry it belongs to, the number of its latest load, its text (or raw custom output), the pane size it was built for, whether it is still loading, and the size it was last clipped to |
 | `status` | Lifecycle state (browsing, selected, cancelled) |

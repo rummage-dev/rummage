@@ -436,6 +436,25 @@ func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
 	}
 }
 
+func TestStateDeletedMessageStaysUntilNextKey(t *testing.T) {
+	cfg := newConfig(writableFS{testFS: newTestFS(sampleFS())}, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActEnd)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if got := d.names(); !slices.Equal(got, []string{"sub/", "alpha.go"}) {
+		t.Fatalf("names = %v, want the list re-read without beta.txt", got)
+	}
+	if msg := d.s.Frame().Message.String(); msg != "Deleted: beta.txt" {
+		t.Errorf("message after the re-read = %q", msg)
+	}
+	d.press(ActUp)
+	if msg := d.s.Frame().Message.String(); msg != "" {
+		t.Errorf("the next key did not clear the message: %q", msg)
+	}
+}
+
 func TestStateDeleteUpdatesSelection(t *testing.T) {
 	cases := []struct {
 		name string
