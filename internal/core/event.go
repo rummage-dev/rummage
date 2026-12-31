@@ -82,6 +82,9 @@ type PreviewLoaded struct {
 // the event that asked for the write, before any other event.
 type WriteDone struct {
 	Err error
+	// Gone holds the paths of Write.Selected that a failed Remove deleted
+	// anyway, as found by Gone.
+	Gone []string
 }
 
 func (Key) event()           {}
@@ -141,4 +144,6 @@ type Write struct {
 	Dir  string
 	Name string
 	Path string
+	// Selected holds the selected paths at or below Path, for Remove only.
+	Selected []string
 }

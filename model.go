@@ -218,7 +218,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	if fx.Write != nil {
 		// Writes are quick and their result shows at once, so they run here
 		// rather than in a command.
-		fx = m.core.Apply(core.WriteDone{Err: m.write(*fx.Write)})
+		done := core.WriteDone{Err: m.write(*fx.Write)}
+		if done.Err != nil {
+			done.Gone = core.Gone(m.fsys, fx.Write.Selected)
+		}
+		fx = m.core.Apply(done)
 	}
 
 	switch {

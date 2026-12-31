@@ -3,6 +3,8 @@ package finder_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -473,5 +475,70 @@ func TestInteractiveDeleteOnEmptyDir(t *testing.T) {
 	view := plainView(m)
 	if strings.Contains(view, "Delete") && strings.Contains(view, "(y/n)") {
 		t.Error("should not show delete prompt on empty directory")
+	}
+}
+
+func TestInteractivePartlyFailedDelete(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions do not block deletes on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir := t.TempDir()
+	createDir(t, dir, "dir")
+	target := filepath.Join(dir, "dir")
+	createDir(t, target, "locked")
+	createFile(t, target, "a", "x")
+	createFile(t, dir, "z", "x")
+	locked := filepath.Join(target, "locked")
+	createFile(t, locked, "keep", "x")
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	opts := finder.DefaultOptions()
+	opts.Mode = finder.ModeMultiple
+	opts.StartDir = dir
+	opts.Interactive = true
+	m := finder.NewModel(opts)
+	m, _ = m.Update(m.Init()())
+	press := func(k tea.KeyPressMsg) {
+		t.Helper()
+		var cmd tea.Cmd
+		m, cmd = m.Update(k)
+		if cmd != nil {
+			m, _ = m.Update(cmd())
+		}
+	}
+
+	right := tea.KeyPressMsg{Code: tea.KeyRight}
+	left := tea.KeyPressMsg{Code: tea.KeyLeft}
+	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	press(right)
+	press(right)
+	press(space)
+	press(left)
+	press(tea.KeyPressMsg{Code: tea.KeyDown})
+	press(space)
+	press(left)
+	if view := plainView(m); !strings.Contains(view, "2 selected") {
+		t.Fatalf("expected two selected files:\n%s", view)
+	}
+
+	press(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	press(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if _, err := os.Stat(filepath.Join(target, "a")); !os.IsNotExist(err) {
+		t.Fatalf("the delete did not remove dir/a: %v", err)
+	}
+	if view := plainView(m); !strings.Contains(view, "Error: ") || !strings.Contains(view, "1 selected") {
+		t.Errorf("expected the error and one selected file:\n%s", view)
+	}
+
+	press(tea.KeyPressMsg{Code: tea.KeyDown})
+	press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got, want := m.SelectedPaths(), []string{filepath.Join(locked, "keep")}; !slices.Equal(got, want) {
+		t.Errorf("SelectedPaths = %v, want %v", got, want)
 	}
 }

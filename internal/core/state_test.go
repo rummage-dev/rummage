@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -57,7 +58,11 @@ func (d *driver) apply(ev Event) Effects {
 	d.t.Helper()
 	fx := d.s.Apply(ev)
 	if fx.Write != nil {
-		fx = d.s.Apply(WriteDone{Err: d.write(*fx.Write)})
+		done := WriteDone{Err: d.write(*fx.Write)}
+		if done.Err != nil {
+			done.Gone = Gone(d.fsys, fx.Write.Selected)
+		}
+		fx = d.s.Apply(done)
 	}
 	return fx
 }
@@ -509,6 +514,99 @@ func TestStateDeleteWithUnsettledParent(t *testing.T) {
 	d.press(ActSelect)
 	if got := d.s.SelectedPaths(); !slices.Equal(got, []string{"b"}) {
 		t.Errorf("SelectedPaths = %v, want [b]", got)
+	}
+}
+
+// partialFS fails every Remove after deleting the files in removed, and cannot
+// list the directories in unreadable from then on.
+type partialFS struct {
+	writableFS
+	removed    []string
+	unreadable map[string]bool
+	failed     *bool
+}
+
+func (p partialFS) Remove(string) error {
+	for _, name := range p.removed {
+		delete(p.MapFS, name)
+	}
+	*p.failed = true
+	return errors.New("denied")
+}
+
+func (p partialFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if *p.failed && p.unreadable[name] {
+		return nil, errors.New("cannot list")
+	}
+	return p.testFS.ReadDir(name)
+}
+
+func TestStatePartlyFailedDelete(t *testing.T) {
+	all := []string{"dir/a", "dir/keep", "dir/sub/x", "dir2/a"}
+	cases := []struct {
+		name       string
+		removed    []string
+		unreadable []string
+		want       []string
+	}{
+		{"nothing removed", nil, nil, all},
+		{"file removed", []string{"dir/a"}, nil, []string{"dir/keep", "dir/sub/x", "dir2/a"}},
+		{"directory removed", []string{"dir/sub/x"}, nil, []string{"dir/a", "dir/keep", "dir2/a"}},
+		{"everything removed", []string{"dir/a", "dir/keep", "dir/sub/x"}, nil, []string{"dir2/a"}},
+		{"file removed from an unreadable directory", []string{"dir/a"}, []string{"dir"}, all},
+		{"no directory readable", []string{"dir/a"}, []string{"dir", "dir/sub", "."}, all},
+		{"removed outside the failed entry", []string{"dir2/a"}, nil, all},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{}
+			for _, name := range all {
+				m[name] = &fstest.MapFile{}
+			}
+			p := partialFS{writableFS{testFS: newTestFS(m)}, tc.removed, make(map[string]bool), new(bool)}
+			for _, dir := range tc.unreadable {
+				p.unreadable[dir] = true
+			}
+			cfg := newConfig(p, ModeMultiple)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			for _, name := range all {
+				d.s.selected[name] = struct{}{}
+			}
+			d.press(ActDelete)
+			fx := d.apply(Key{Text: "y"})
+			if fx.ReadDir == nil {
+				t.Fatalf("effects = %+v, want a re-read", fx)
+			}
+			d.s.status = Selected
+			if got := d.s.SelectedPaths(); !slices.Equal(got, tc.want) {
+				t.Errorf("SelectedPaths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStateFailedDeleteReReads(t *testing.T) {
+	m := fstest.MapFS{"a": {}, "b": {}, "c": {}}
+	p := partialFS{writableFS{testFS: newTestFS(m)}, []string{"a"}, nil, new(bool)}
+	cfg := newConfig(p, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActDown)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if got := d.names(); !slices.Equal(got, []string{"b", "c"}) {
+		t.Errorf("names = %v, want the list read again without a", got)
+	}
+	if got := d.cursorName(); got != "b" {
+		t.Errorf("cursor on %q, want b", got)
+	}
+	if msg := d.s.Frame().Message.String(); msg != "Error: denied" {
+		t.Errorf("message after the re-read = %q", msg)
+	}
+	d.press(ActDown)
+	if msg := d.s.Frame().Message.String(); msg != "" {
+		t.Errorf("the next key did not clear the message: %q", msg)
 	}
 }
 
