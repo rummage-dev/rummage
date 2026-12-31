@@ -436,6 +436,62 @@ func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
 	}
 }
 
+func TestStateDeletePromptKeepsCursorVisibleAfterRead(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 30 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Height = 16
+	d := newDriver(t, cfg)
+	d.press(ActNewFile)
+	d.typeText("zz")
+	reread := d.apply(Key{Edit: EditEnter})
+	d.press(ActDelete)
+	d.run(reread)
+	if f := d.s.Frame(); f.InputText.String() != "f00" || d.cursorName() != "f00" {
+		t.Errorf("prompt for %q with %q highlighted, want both f00", f.InputText.String(), d.cursorName())
+	}
+}
+
+func TestStateDeletePromptOnSmallTerminal(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 20 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.DeleteWidth, cfg.DeleteHeight = 17, 6
+	d := newDriver(t, cfg)
+	for range 9 {
+		d.press(ActDown)
+	}
+	d.press(ActDelete)
+	for _, tc := range []struct{ height, rows int }{{12, 3}, {10, 3}, {9, 2}, {8, 1}, {1, 1}} {
+		d.send(Resize{Width: 120, Height: tc.height})
+		if got := len(d.names()); got != tc.rows || d.cursorName() != "f09" {
+			t.Errorf("height %d: %d rows with %q highlighted, want %d with f09", tc.height, got, d.cursorName(), tc.rows)
+		}
+	}
+
+	for _, size := range []Resize{{Width: 16, Height: 24}, {Width: 120, Height: 5}} {
+		d.send(size)
+		if fx := d.apply(Key{Text: "y"}); !fx.none() || m["f09"] == nil {
+			t.Errorf("%+v: deleted without room for the prompt and the row: %+v", size, fx)
+		}
+		if f := d.s.Frame(); f.Input != InputNone || f.Message.String() == "" {
+			t.Errorf("%+v: prompt %d, message %q", size, f.Input, f.Message.String())
+		}
+		d.press(ActDelete)
+	}
+	d.send(Resize{Width: 17, Height: 6})
+	d.send(Key{Text: "y"})
+	if m["f09"] != nil {
+		t.Error("not deleted at the smallest size that shows the prompt and the row")
+	}
+}
+
 func TestStateDeletedMessageStaysUntilNextKey(t *testing.T) {
 	cfg := newConfig(writableFS{testFS: newTestFS(sampleFS())}, ModeFile)
 	cfg.Interactive = true

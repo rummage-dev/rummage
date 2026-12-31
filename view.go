@@ -63,6 +63,12 @@ func (m Model) render(f core.Frame) string {
 		b.WriteString("\n")
 	}
 
+	if f.Searching || f.Input != core.InputNone {
+		above := clampAbovePrompt(b.String(), f.Height)
+		b.Reset()
+		b.WriteString(above)
+	}
+
 	if f.Searching {
 		b.WriteString(m.styles.SearchPrompt.Render("/"))
 		b.WriteString(m.styles.SearchText.Render(f.Search.String()))
@@ -82,9 +88,8 @@ func (m Model) render(f core.Frame) string {
 		b.WriteString(m.styles.SearchPrompt.Render("_"))
 		b.WriteString("\n")
 	case core.InputDelete:
-		b.WriteString(m.styles.Cursor.Render(
-			fmt.Sprintf("  Delete %s? (y/n)", f.InputText.String()),
-		))
+		maxName := f.Width - lipgloss.Width(renderDeletePrompt(m.styles, ""))
+		b.WriteString(renderDeletePrompt(m.styles, truncate(f.InputText.String(), maxName)))
 		b.WriteString("\n")
 	}
 
@@ -96,6 +101,20 @@ func (m Model) render(f core.Frame) string {
 	b.WriteString(m.renderHelp(f.Help))
 
 	return clampView(b.String(), f.Width, f.Height)
+}
+
+func renderDeletePrompt(s Styles, name string) string {
+	return s.Cursor.Render(fmt.Sprintf("  Delete %s? (y/n)", name))
+}
+
+// clampAbovePrompt cuts s, the rendered lines above a prompt, so that the
+// prompt still fits within height.
+func clampAbovePrompt(s string, height int) string {
+	lines := strings.SplitAfter(s, "\n")
+	if height <= 0 || len(lines) <= height {
+		return s
+	}
+	return strings.Join(lines[:height-1], "")
 }
 
 // clampView hard-limits the rendered view to the terminal dimensions: each line

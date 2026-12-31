@@ -53,6 +53,12 @@ type Config struct {
 	// separator between items, so the help bar wraps like it renders.
 	HelpWidth    func(HelpItem) int
 	HelpSepWidth int
+	// DeleteWidth is the narrowest width, as rendered, that shows the
+	// whole delete prompt with the name shortened to "…".
+	DeleteWidth int
+	// DeleteHeight is the fewest rows that show the highlighted entry above
+	// the delete prompt.
+	DeleteHeight int
 
 	// Width and Height are the terminal size until the first Resize.
 	Width, Height int
@@ -191,6 +197,9 @@ func (s *State) Apply(ev Event) Effects {
 	case Resize:
 		s.width = ev.Width
 		s.height = ev.Height
+		if s.input == InputDelete {
+			s.fixOffset()
+		}
 		return s.resizePreview()
 
 	case DirRead:
@@ -609,6 +618,10 @@ func (s *State) deleteKey(k Key) Effects {
 	if k.Text != "y" && k.Text != "Y" {
 		return Effects{}
 	}
+	if s.width > 0 && s.width < s.cfg.DeleteWidth || s.height > 0 && s.height < s.cfg.DeleteHeight {
+		s.statusMsg = "Too small to delete"
+		return Effects{}
+	}
 	if !s.writable() {
 		s.statusMsg = readOnlyMsg
 		return Effects{}
@@ -720,9 +733,7 @@ func (s *State) fixOffset() {
 	if s.cursor >= s.offset+visible {
 		s.offset = s.cursor - visible + 1
 	}
-	if s.offset < 0 {
-		s.offset = 0
-	}
+	s.offset = max(0, min(s.offset, s.cursor))
 }
 
 func (s *State) visibleRows() int {
@@ -742,14 +753,18 @@ func (s *State) visibleRows() int {
 	if s.input != InputNone {
 		chrome++ // new file/folder or delete-confirm prompt line
 	}
-	chrome += len(s.helpLines())
-
-	h := s.height - chrome
+	rows := s.height - chrome
+	h := rows - len(s.helpLines())
 	if s.cfg.MaxRows > 0 && s.cfg.MaxRows < h {
 		h = s.cfg.MaxRows
 	}
 	if h < 3 {
 		h = 3
+	}
+	if s.searching || s.input != InputNone {
+		// The prompt must stay on screen, so it takes the place of the blank
+		// row and the help bar, then of list rows.
+		h = max(1, min(h, rows+1))
 	}
 	return h
 }
