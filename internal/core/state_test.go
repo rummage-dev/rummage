@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -364,14 +365,73 @@ func TestStateCreatesAndDeletes(t *testing.T) {
 		t.Errorf("cursor on %q after deleting the last entry", d.cursorName())
 	}
 	d.run(fx)
-	if d.cursorName() != "dir/" {
-		t.Errorf("cursor on %q after the re-read, want the top", d.cursorName())
+	if d.cursorName() != "beta.txt" {
+		t.Errorf("cursor on %q after the re-read, want the new last entry", d.cursorName())
 	}
 
 	d.press(ActDelete)
 	d.send(Key{Text: "n"})
 	if f := d.s.Frame(); f.Input != InputNone || len(f.Rows) != 4 {
 		t.Errorf("declined delete changed the list: %+v", f.Rows)
+	}
+}
+
+func TestStateDeleteKeepsCursorPosition(t *testing.T) {
+	cases := []struct {
+		name, search string
+		downs        int
+		want         string
+	}{
+		{"first", "", 0, "b"},
+		{"middle", "", 2, "cc"},
+		{"last", "", 4, "cc"},
+		{"after a search", "c", 0, "cc"},
+		{"only entry", "", 0, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{"a": {}, "b": {}, "c": {}, "cc": {}, "d": {}}
+			if tc.want == "" {
+				m = fstest.MapFS{"a": {}}
+			}
+			cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			if tc.search != "" {
+				d.press(ActSearch)
+				d.typeText(tc.search)
+				d.edit(EditEnter)
+			}
+			for range tc.downs {
+				d.press(ActDown)
+			}
+			d.press(ActDelete)
+			d.send(Key{Text: "y"})
+			if got := d.cursorName(); got != tc.want {
+				t.Errorf("cursor on %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 60 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Height = 24
+	d := newDriver(t, cfg)
+	for range 35 {
+		d.press(ActDown)
+	}
+	for _, want := range []string{"f35", "f36", "f37"} {
+		d.press(ActDelete)
+		if got := d.cursorName(); got != want {
+			t.Errorf("highlighted row at the delete prompt = %q, want %q", got, want)
+		}
+		d.send(Key{Text: "y"})
 	}
 }
 

@@ -372,6 +372,7 @@ func (s *State) key(k Key) Effects {
 		}
 		if len(s.entries) > 0 {
 			s.input = InputDelete
+			s.fixOffset()
 		}
 
 	default:
@@ -605,8 +606,11 @@ func (s *State) writeDone(p *pendingWrite, err error) Effects {
 	}
 	if p.op == Remove {
 		s.statusMsg = "Deleted: " + p.name
-		if s.cursor >= len(s.entries)-1 && s.cursor > 0 {
+		if s.cursor < len(s.entries)-1 {
+			s.returnTo = s.entries[s.cursor+1].Name
+		} else if s.cursor > 0 {
 			s.cursor--
+			s.returnTo = s.entries[s.cursor].Name
 		}
 	} else {
 		s.returnTo = p.name
