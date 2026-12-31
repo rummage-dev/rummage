@@ -485,6 +485,54 @@ func TestStateDirReadError(t *testing.T) {
 	}
 }
 
+func TestStateDirReadDuringDeletePrompt(t *testing.T) {
+	cases := []struct {
+		name       string
+		read       func(w writableFS) DirRead
+		wantPrompt string
+		wantGone   string
+	}{
+		{"another directory", func(w writableFS) DirRead {
+			return LoadDir(w, ReadDir{Dir: "sub"})
+		}, "", ""},
+		{"same directory, entry moved", func(w writableFS) DirRead {
+			w.MapFS["aaa.txt"] = &fstest.MapFile{}
+			return LoadDir(w, ReadDir{Dir: "."})
+		}, "beta.txt", "beta.txt"},
+		{"same directory, entry gone", func(w writableFS) DirRead {
+			delete(w.MapFS, "beta.txt")
+			return LoadDir(w, ReadDir{Dir: "."})
+		}, "", "beta.txt"},
+		{"failed read", func(writableFS) DirRead {
+			return DirRead{Dir: "sub", Err: errors.New("boom")}
+		}, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := writableFS{testFS: newTestFS(sampleFS())}
+			cfg := newConfig(w, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			d.press(ActEnd)
+			d.press(ActDelete)
+			if got := d.s.Frame().InputText.String(); got != "beta.txt" {
+				t.Fatalf("prompt for %q, want beta.txt", got)
+			}
+			d.send(tc.read(w))
+			f := d.s.Frame()
+			if got := f.InputText.String(); got != tc.wantPrompt || (f.Input == InputDelete) != (tc.wantPrompt != "") {
+				t.Errorf("after the read: input %d for %q, want a prompt for %q", f.Input, got, tc.wantPrompt)
+			}
+			d.send(Key{Text: "y"})
+			for _, name := range []string{"alpha.go", "beta.txt", "sub/inner.go"} {
+				if _, ok := w.MapFS[name]; ok == (name == tc.wantGone) {
+					t.Errorf("%s exists = %v after y", name, ok)
+				}
+			}
+		})
+	}
+}
+
 func TestStateResolvesNavigation(t *testing.T) {
 	cfg := newConfig(newTestFS(sampleFS()), ModeFile)
 	var resolved []string
