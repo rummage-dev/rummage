@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -454,6 +455,63 @@ func TestStateDeletedMessageStaysUntilNextKey(t *testing.T) {
 	}
 }
 
+func TestStateDeleteUpdatesSelection(t *testing.T) {
+	cases := []struct {
+		name string
+		keys []Action
+		err  error
+		want []string
+	}{
+		{"marked file", []Action{ActDown, ActDown, ActToggle, ActUp}, nil, []string{"b"}},
+		{"file in a deleted directory", []Action{ActNavigate, ActEnd, ActToggle, ActBack}, nil, []string{"b"}},
+		{"file two levels below", []Action{ActNavigate, ActNavigate, ActToggle, ActBack, ActBack}, nil, []string{"b"}},
+		{"sibling with the same prefix", []Action{ActDown, ActNavigate, ActToggle, ActBack, ActHome}, nil, []string{"dir2/x"}},
+		{"failed delete", []Action{ActDown, ActDown, ActToggle, ActUp}, errors.New("denied"), []string{"a"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{"a": {}, "b": {}, "dir/x": {}, "dir/sub/x": {}, "dir2/x": {}}
+			cfg := newConfig(writableFS{testFS: newTestFS(m), err: tc.err}, ModeMultiple)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			for _, a := range tc.keys {
+				d.press(a)
+			}
+			if got := d.s.Frame().Status; !slices.Equal(got, []string{"1 selected"}) {
+				t.Fatalf("status before the delete = %v", got)
+			}
+			d.press(ActDelete)
+			d.send(Key{Text: "y"})
+			d.press(ActEnd)
+			d.press(ActSelect)
+			if got := d.s.SelectedPaths(); !slices.Equal(got, tc.want) {
+				t.Errorf("SelectedPaths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// unsettledFS breaks the FileSystem contract: its Parent has no fixed point.
+type unsettledFS struct{ writableFS }
+
+func (unsettledFS) Parent(p string) string { return path.Join(p, "..") }
+
+func TestStateDeleteWithUnsettledParent(t *testing.T) {
+	w := writableFS{testFS: newTestFS(fstest.MapFS{"a": {}, "b": {}})}
+	cfg := newConfig(unsettledFS{w}, ModeMultiple)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActEnd)
+	d.press(ActToggle)
+	d.press(ActHome)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	d.press(ActSelect)
+	if got := d.s.SelectedPaths(); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("SelectedPaths = %v, want [b]", got)
+	}
+}
+
 func TestStateWriteErrorsAndReadOnly(t *testing.T) {
 	w := writableFS{testFS: newTestFS(sampleFS()), err: errors.New("denied")}
 	cfg := newConfig(w, ModeFile)
@@ -501,6 +559,54 @@ func TestStateDirReadError(t *testing.T) {
 	f := d.s.Frame()
 	if f.Error.String() != "Error: boom" || f.Rows != nil || d.s.Err() == nil {
 		t.Errorf("error frame = %+v", f)
+	}
+}
+
+func TestStateDirReadDuringDeletePrompt(t *testing.T) {
+	cases := []struct {
+		name       string
+		read       func(w writableFS) DirRead
+		wantPrompt string
+		wantGone   string
+	}{
+		{"another directory", func(w writableFS) DirRead {
+			return LoadDir(w, ReadDir{Dir: "sub"})
+		}, "", ""},
+		{"same directory, entry moved", func(w writableFS) DirRead {
+			w.MapFS["aaa.txt"] = &fstest.MapFile{}
+			return LoadDir(w, ReadDir{Dir: "."})
+		}, "beta.txt", "beta.txt"},
+		{"same directory, entry gone", func(w writableFS) DirRead {
+			delete(w.MapFS, "beta.txt")
+			return LoadDir(w, ReadDir{Dir: "."})
+		}, "", "beta.txt"},
+		{"failed read", func(writableFS) DirRead {
+			return DirRead{Dir: "sub", Err: errors.New("boom")}
+		}, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := writableFS{testFS: newTestFS(sampleFS())}
+			cfg := newConfig(w, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			d.press(ActEnd)
+			d.press(ActDelete)
+			if got := d.s.Frame().InputText.String(); got != "beta.txt" {
+				t.Fatalf("prompt for %q, want beta.txt", got)
+			}
+			d.send(tc.read(w))
+			f := d.s.Frame()
+			if got := f.InputText.String(); got != tc.wantPrompt || (f.Input == InputDelete) != (tc.wantPrompt != "") {
+				t.Errorf("after the read: input %d for %q, want a prompt for %q", f.Input, got, tc.wantPrompt)
+			}
+			d.send(Key{Text: "y"})
+			for _, name := range []string{"alpha.go", "beta.txt", "sub/inner.go"} {
+				if _, ok := w.MapFS[name]; ok == (name == tc.wantGone) {
+					t.Errorf("%s exists = %v after y", name, ok)
+				}
+			}
+		})
 	}
 }
 

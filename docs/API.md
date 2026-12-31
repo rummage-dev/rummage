@@ -250,7 +250,7 @@ Renders the preview pane for the highlighted entry, given the pane's size in ter
 
 ### `FileSystem` and `WritableFileSystem`
 
-`FileSystem` is the backend the picker reads from and navigates: `Open`, `ReadDir`, and the path operations `Parent`, `Base`, `Join`, `Display` and `Root`. Every path the picker stores or returns comes from this interface, so it never assumes OS path semantics. `Parent` returning its argument unchanged marks the top level.
+`FileSystem` is the backend the picker reads from and navigates: `Open`, `ReadDir`, and the path operations `Parent`, `Base`, `Join`, `Display` and `Root`. Every path the picker stores or returns comes from this interface, so it never assumes OS path semantics. `Parent` returning its argument unchanged marks the top level. `Parent(Join(dir, name))` must return the same `dir` string, even after the entry is deleted: the picker uses it to drop the contents of a deleted directory from a multi-selection.
 
 `WritableFileSystem` adds `CreateFile`, `CreateDir` and `Remove`. Interactive create/delete only works on a backend that implements it; on any other, the `n`, `N` and `d` keys show "Filesystem is read-only". The default OS backend is writable; the adapter installed by `WithFS` is not.
 

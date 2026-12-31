@@ -23,7 +23,10 @@ type FileSystem interface {
 	// ReadDir returns the raw directory entries at the given path.
 	ReadDir(name string) ([]fs.DirEntry, error)
 	// Parent returns the parent directory of path. For the root it returns
-	// path unchanged, which is how the picker detects the top level.
+	// path unchanged, which is how the picker detects the top level. For a
+	// path built by Join it returns the same dir string, even when nothing
+	// exists at path anymore; the picker relies on that to drop the contents
+	// of a deleted directory from a multi-selection.
 	Parent(path string) string
 	// Base returns the final element of path.
 	Base(path string) string
