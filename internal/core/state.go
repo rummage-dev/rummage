@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -642,12 +643,16 @@ func (s *State) writeDone(p *pendingWrite, err error) Effects {
 				dir = parent
 			}
 		}
-		if s.cursor < len(s.entries)-1 {
-			s.returnTo = s.entries[s.cursor+1].Name
-		} else if s.cursor > 0 {
-			s.cursor--
+		// Copies of the State share the entries, so build a new slice.
+		s.entries = slices.Concat(s.entries[:s.cursor], s.entries[s.cursor+1:])
+		if len(s.entries) > 0 {
+			s.cursor = min(s.cursor, len(s.entries)-1)
 			s.returnTo = s.entries[s.cursor].Name
 		}
+		s.offset = 0
+		s.fixOffset()
+		// Only drops the deleted entry's preview; the re-read asks for the next.
+		s.loadPreview()
 	} else {
 		s.returnTo = p.name
 	}
