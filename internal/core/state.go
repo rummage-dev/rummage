@@ -76,6 +76,8 @@ type State struct {
 	selected map[string]struct{}
 	err      error
 	status   Status
+	// readSeq numbers the latest directory read; other results are dropped.
+	readSeq uint64
 
 	showHidden bool
 
@@ -130,9 +132,16 @@ func New(cfg Config) State {
 	}
 }
 
-// Init returns the effect that reads the start directory.
+// Init returns the effect that reads the start directory. It must not advance
+// readSeq: the adapter calls it on a copy of the State that is then discarded.
 func (s *State) Init() Effects {
-	return s.readDir()
+	return Effects{ReadDir: &ReadDir{
+		Dir:        s.dir,
+		Seq:        s.readSeq,
+		ShowHidden: s.showHidden,
+		Filters:    s.cfg.Filters,
+		Extensions: s.cfg.Extensions,
+	}}
 }
 
 // Status returns the lifecycle state.
@@ -241,16 +250,12 @@ func (s *State) refreshPreview(fx Effects, prev string) Effects {
 }
 
 func (s *State) readDir() Effects {
-	return Effects{ReadDir: &ReadDir{
-		Dir:        s.dir,
-		ShowHidden: s.showHidden,
-		Filters:    s.cfg.Filters,
-		Extensions: s.cfg.Extensions,
-	}}
+	s.readSeq++
+	return s.Init()
 }
 
 func (s *State) dirRead(r DirRead) Effects {
-	if s.Done() {
+	if s.Done() || r.Seq != s.readSeq {
 		return Effects{}
 	}
 	// The delete prompt acts on the highlighted entry, so it must close unless
@@ -413,6 +418,7 @@ func (s *State) navigate() Effects {
 	entry := s.entries[s.cursor]
 	if entry.IsDir {
 		s.dir = s.resolve(entry.Path)
+		s.returnTo = ""
 		return s.readDir()
 	}
 	return Effects{}
@@ -475,6 +481,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeFile:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			return s.finish(Selected)
@@ -487,6 +494,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeAny:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			return s.finish(Selected)
@@ -494,6 +502,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeMultiple:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			if len(s.selected) > 0 {

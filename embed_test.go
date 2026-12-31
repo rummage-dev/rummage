@@ -2,6 +2,7 @@ package finder_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -306,6 +307,52 @@ func TestEmbeddedIgnoresDirReadAfterDone(t *testing.T) {
 	}
 	if got := m.SelectedPath(); got != want {
 		t.Errorf("directory read after done changed SelectedPath from %q to %q", want, got)
+	}
+}
+
+func TestModelKeepsOnlyLatestDirRead(t *testing.T) {
+	for _, embedded := range []bool{true, false} {
+		t.Run(fmt.Sprintf("embedded %v", embedded), func(t *testing.T) {
+			dir := t.TempDir()
+			createDir(t, dir, "sub")
+			createFile(t, dir, "sub/inner.txt", "x")
+			createFile(t, dir, "outer.txt", "x")
+			opts := finder.DefaultOptions()
+			opts.StartDir = dir
+			opts.Embedded = embedded
+			m := finder.NewModel(opts)
+
+			shows := func(step, want, other string) {
+				t.Helper()
+				if v := plainView(m); !strings.Contains(v, want) || strings.Contains(v, other) {
+					t.Fatalf("%s: want %s and not %s in:\n%s", step, want, other, v)
+				}
+			}
+
+			first, second := m.Init(), m.Init()
+			m, _ = m.Update(second())
+			shows("second Init", "outer.txt", "inner.txt")
+			m, _ = m.Update(first())
+			shows("first Init", "outer.txt", "inner.txt")
+
+			m, slow := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m, back := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+			m, _ = m.Update(back())
+			m, _ = m.Update(slow())
+			shows("late read", "outer.txt", "inner.txt")
+
+			stale := m.Init()
+			m, open := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m, _ = m.Update(m.Init()())
+			shows("Init while a read is pending", "inner.txt", "outer.txt")
+			m, _ = m.Update(open())
+			m, _ = m.Update(stale())
+			shows("Init from before navigating", "inner.txt", "outer.txt")
+
+			createFile(t, dir, "sub/new.txt", "x")
+			m, _ = m.Update(m.Init()())
+			shows("Init as a refresh", "new.txt", "outer.txt")
+		})
 	}
 }
 
