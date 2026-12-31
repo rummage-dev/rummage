@@ -294,9 +294,8 @@ func TestViewSanitizesDeleteFlow(t *testing.T) {
 	}
 	assertNoInjection(t, "delete confirmation", out)
 
-	// Render before the directory re-read, which clears the status line.
-	updated, _ := m.Update(runes("y"))
-	out = updated.View()
+	m = send(t, m, runes("y"))
+	out = m.View()
 	if !strings.Contains(ansi.Strip(out), "Deleted: ") {
 		t.Fatalf("expected the Deleted status, got:\n%q", out)
 	}

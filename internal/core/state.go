@@ -259,7 +259,6 @@ func (s *State) dirRead(r DirRead) Effects {
 	s.cursor = 0
 	s.offset = 0
 	s.err = nil
-	s.statusMsg = ""
 
 	if s.returnTo != "" {
 		for i, e := range s.entries {
