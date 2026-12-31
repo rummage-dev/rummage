@@ -100,10 +100,16 @@ type State struct {
 	height int
 }
 
+// maxPathDepth bounds walks up a path, so that a custom FileSystem whose Parent
+// never settles on a root cannot hang the caller's UI.
+const maxPathDepth = 256
+
 // pendingWrite is a Write effect waiting for its WriteDone.
 type pendingWrite struct {
 	op   WriteOp
 	name string
+	// path is the removed path, for Remove only.
+	path string
 	// prev is the highlighted path before the key that asked for the write.
 	prev string
 }
@@ -612,7 +618,7 @@ func (s *State) deleteKey(k Key) Effects {
 		return Effects{}
 	}
 	entry := s.entries[s.cursor]
-	s.pending = &pendingWrite{op: Remove, name: entry.Name}
+	s.pending = &pendingWrite{op: Remove, name: entry.Name, path: entry.Path}
 	return Effects{Write: &Write{Op: Remove, Path: entry.Path}}
 }
 
@@ -623,6 +629,20 @@ func (s *State) writeDone(p *pendingWrite, err error) Effects {
 	}
 	if p.op == Remove {
 		s.statusMsg = "Deleted: " + p.name
+		for sel := range s.selected {
+			dir := sel
+			for range maxPathDepth {
+				if dir == p.path {
+					delete(s.selected, sel)
+					break
+				}
+				parent := s.cfg.FS.Parent(dir)
+				if parent == dir {
+					break
+				}
+				dir = parent
+			}
+		}
 		if s.cursor < len(s.entries)-1 {
 			s.returnTo = s.entries[s.cursor+1].Name
 		} else if s.cursor > 0 {

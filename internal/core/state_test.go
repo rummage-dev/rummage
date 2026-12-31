@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -432,6 +433,63 @@ func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
 			t.Errorf("highlighted row at the delete prompt = %q, want %q", got, want)
 		}
 		d.send(Key{Text: "y"})
+	}
+}
+
+func TestStateDeleteUpdatesSelection(t *testing.T) {
+	cases := []struct {
+		name string
+		keys []Action
+		err  error
+		want []string
+	}{
+		{"marked file", []Action{ActDown, ActDown, ActToggle, ActUp}, nil, []string{"b"}},
+		{"file in a deleted directory", []Action{ActNavigate, ActEnd, ActToggle, ActBack}, nil, []string{"b"}},
+		{"file two levels below", []Action{ActNavigate, ActNavigate, ActToggle, ActBack, ActBack}, nil, []string{"b"}},
+		{"sibling with the same prefix", []Action{ActDown, ActNavigate, ActToggle, ActBack, ActHome}, nil, []string{"dir2/x"}},
+		{"failed delete", []Action{ActDown, ActDown, ActToggle, ActUp}, errors.New("denied"), []string{"a"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{"a": {}, "b": {}, "dir/x": {}, "dir/sub/x": {}, "dir2/x": {}}
+			cfg := newConfig(writableFS{testFS: newTestFS(m), err: tc.err}, ModeMultiple)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			for _, a := range tc.keys {
+				d.press(a)
+			}
+			if got := d.s.Frame().Status; !slices.Equal(got, []string{"1 selected"}) {
+				t.Fatalf("status before the delete = %v", got)
+			}
+			d.press(ActDelete)
+			d.send(Key{Text: "y"})
+			d.press(ActEnd)
+			d.press(ActSelect)
+			if got := d.s.SelectedPaths(); !slices.Equal(got, tc.want) {
+				t.Errorf("SelectedPaths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// unsettledFS breaks the FileSystem contract: its Parent has no fixed point.
+type unsettledFS struct{ writableFS }
+
+func (unsettledFS) Parent(p string) string { return path.Join(p, "..") }
+
+func TestStateDeleteWithUnsettledParent(t *testing.T) {
+	w := writableFS{testFS: newTestFS(fstest.MapFS{"a": {}, "b": {}})}
+	cfg := newConfig(unsettledFS{w}, ModeMultiple)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActEnd)
+	d.press(ActToggle)
+	d.press(ActHome)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	d.press(ActSelect)
+	if got := d.s.SelectedPaths(); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("SelectedPaths = %v, want [b]", got)
 	}
 }
 
