@@ -513,6 +513,119 @@ func TestStateDeleteWithUnsettledParent(t *testing.T) {
 	}
 }
 
+func TestStateDeletedEntryLeavesListBeforeReRead(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  []string
+		search string
+		downs  int
+		names  []string
+		cursor string
+	}{
+		{"first", []string{"a", "b", "c"}, "", 0, []string{"b", "c"}, "b"},
+		{"middle", []string{"a", "b", "c"}, "", 1, []string{"a", "c"}, "c"},
+		{"last", []string{"a", "b", "c"}, "", 2, []string{"a", "b"}, "b"},
+		{"only", []string{"a"}, "", 0, nil, ""},
+		{"narrowed by a search", []string{"a1", "b", "a2"}, "a", 0, []string{"a2"}, "a2"},
+		{"only match of a search", []string{"a", "b"}, "b", 0, nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{}
+			for _, f := range tc.files {
+				m[f] = &fstest.MapFile{}
+			}
+			cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			if tc.search != "" {
+				d.press(ActSearch)
+				d.typeText(tc.search)
+				d.edit(EditEnter)
+			}
+			for range tc.downs {
+				d.press(ActDown)
+			}
+			d.press(ActDelete)
+			before := *d
+			beforeNames := before.names()
+
+			fx := d.apply(Key{Text: "y"})
+			if fx.ReadDir == nil {
+				t.Fatalf("effects = %+v, want a re-read", fx)
+			}
+			if got := d.names(); !slices.Equal(got, tc.names) {
+				t.Errorf("names before the re-read = %v, want %v", got, tc.names)
+			}
+			if got := d.cursorName(); got != tc.cursor {
+				t.Errorf("cursor before the re-read on %q, want %q", got, tc.cursor)
+			}
+			if got := before.names(); !slices.Equal(got, beforeNames) {
+				t.Errorf("the delete changed an earlier copy of the state: %v, want %v", got, beforeNames)
+			}
+
+			quick := *d
+			quick.press(ActSelect)
+			if got := quick.s.SelectedPath(); got != tc.cursor {
+				t.Errorf("enter before the re-read selected %q, want %q", got, tc.cursor)
+			}
+
+			d.run(fx)
+			if got := d.cursorName(); tc.cursor != "" && got != tc.cursor {
+				t.Errorf("cursor after the re-read on %q, want %q", got, tc.cursor)
+			}
+		})
+	}
+}
+
+func TestStateDeletesBeforeReReadKeepCursorVisible(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 10 {
+		m[fmt.Sprintf("f%d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.MaxRows = 3
+	d := newDriver(t, cfg)
+	d.press(ActEnd)
+	for _, want := range []string{"f8", "f7", "f6", "f5"} {
+		d.press(ActDelete)
+		fx := d.apply(Key{Text: "y"})
+		if got := d.cursorName(); got != want {
+			t.Errorf("highlighted row = %q, want %q", got, want)
+		}
+		if got := d.names(); len(got) != 3 {
+			t.Errorf("rows = %v, want 3", got)
+		}
+		if fx.ReadDir == nil {
+			t.Errorf("effects = %+v, want a re-read", fx)
+		}
+	}
+}
+
+func TestStateDeleteDropsPreview(t *testing.T) {
+	m := fstest.MapFS{"a": {Data: []byte("text of a")}, "b": {Data: []byte("text of b")}}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Preview = true
+	d := newDriver(t, cfg)
+	late := PreviewLoaded{Path: "a", Seq: d.s.preview.seq, Text: Sanitize("text of a")}
+
+	for _, want := range []string{"text of b", ""} {
+		d.press(ActDelete)
+		fx := d.apply(Key{Text: "y"})
+		d.send(late)
+		if got := d.s.Frame().Preview.Text.String(); strings.Contains(got, "text of") {
+			t.Errorf("preview before the re-read = %q", got)
+		}
+		d.run(fx)
+		if got := d.s.Frame().Preview.Text.String(); !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("preview after the re-read = %q, want %q", got, want)
+		}
+		late = PreviewLoaded{Path: "b", Seq: d.s.preview.seq, Text: Sanitize("text of b")}
+	}
+}
+
 func TestStateWriteErrorsAndReadOnly(t *testing.T) {
 	w := writableFS{testFS: newTestFS(sampleFS()), err: errors.New("denied")}
 	cfg := newConfig(w, ModeFile)
