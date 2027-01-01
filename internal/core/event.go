@@ -61,9 +61,10 @@ type Resize struct {
 	Width, Height int
 }
 
-// DirRead is the result of a ReadDir effect.
+// DirRead is the result of the ReadDir effect numbered Seq.
 type DirRead struct {
 	Dir     string
+	Seq     uint64
 	Entries []Entry
 	Err     error
 }
@@ -114,6 +115,7 @@ func (fx Effects) none() bool {
 // ReadDir describes a directory listing to load with LoadDir.
 type ReadDir struct {
 	Dir        string
+	Seq        uint64
 	ShowHidden bool
 	Filters    []string
 	Extensions []string

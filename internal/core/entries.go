@@ -209,7 +209,7 @@ func Gone(fsys FileSystem, paths []string) []string {
 func LoadDir(fsys FileSystem, r ReadDir) DirRead {
 	raw, err := fsys.ReadDir(r.Dir)
 	if err != nil {
-		return DirRead{Dir: r.Dir, Err: err}
+		return DirRead{Dir: r.Dir, Seq: r.Seq, Err: err}
 	}
-	return DirRead{Dir: r.Dir, Entries: BuildEntries(fsys, r.Dir, raw, r.ShowHidden, r.Filters, r.Extensions)}
+	return DirRead{Dir: r.Dir, Seq: r.Seq, Entries: BuildEntries(fsys, r.Dir, raw, r.ShowHidden, r.Filters, r.Extensions)}
 }
