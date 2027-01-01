@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -75,13 +76,18 @@ type HelpKeys struct {
 type State struct {
 	cfg Config
 
-	dir      string
-	entries  []Entry
-	cursor   int
-	offset   int
-	selected map[string]struct{}
-	err      error
-	status   Status
+	dir string
+	// listedDir is the directory entries belong to. It differs from dir while
+	// a newly opened directory is being read.
+	listedDir string
+	entries   []Entry
+	cursor    int
+	offset    int
+	selected  map[string]struct{}
+	err       error
+	status    Status
+	// readSeq numbers the latest directory read; other results are dropped.
+	readSeq uint64
 
 	showHidden bool
 
@@ -136,9 +142,16 @@ func New(cfg Config) State {
 	}
 }
 
-// Init returns the effect that reads the start directory.
+// Init returns the effect that reads the start directory. It must not advance
+// readSeq: the adapter calls it on a copy of the State that is then discarded.
 func (s *State) Init() Effects {
-	return s.readDir()
+	return Effects{ReadDir: &ReadDir{
+		Dir:        s.dir,
+		Seq:        s.readSeq,
+		ShowHidden: s.showHidden,
+		Filters:    s.cfg.Filters,
+		Extensions: s.cfg.Extensions,
+	}}
 }
 
 // Status returns the lifecycle state.
@@ -230,7 +243,7 @@ func (s *State) Apply(ev Event) Effects {
 	case WriteDone:
 		p := s.pending
 		s.pending = nil
-		return s.refreshPreview(s.writeDone(p, ev.Err), p.prev)
+		return s.refreshPreview(s.writeDone(p, ev), p.prev)
 
 	case Paste:
 		prev := s.currentPath()
@@ -250,16 +263,12 @@ func (s *State) refreshPreview(fx Effects, prev string) Effects {
 }
 
 func (s *State) readDir() Effects {
-	return Effects{ReadDir: &ReadDir{
-		Dir:        s.dir,
-		ShowHidden: s.showHidden,
-		Filters:    s.cfg.Filters,
-		Extensions: s.cfg.Extensions,
-	}}
+	s.readSeq++
+	return s.Init()
 }
 
 func (s *State) dirRead(r DirRead) Effects {
-	if s.Done() {
+	if s.Done() || r.Seq != s.readSeq {
 		return Effects{}
 	}
 	// The delete prompt acts on the highlighted entry, so it must close unless
@@ -271,6 +280,9 @@ func (s *State) dirRead(r DirRead) Effects {
 	}
 	if r.Err != nil {
 		s.err = r.Err
+		s.searching = false
+		s.searchTerm = ""
+		s.allEntries = nil
 		s.entries = nil
 		s.cursor = 0
 		s.offset = 0
@@ -278,9 +290,14 @@ func (s *State) dirRead(r DirRead) Effects {
 	}
 	s.entries = r.Entries
 	s.dir = r.Dir
+	s.listedDir = r.Dir
 	s.cursor = 0
 	s.offset = 0
 	s.err = nil
+	if s.searching {
+		s.allEntries = r.Entries
+		s.filterEntries()
+	}
 
 	if s.returnTo != "" {
 		for i, e := range s.entries {
@@ -401,6 +418,10 @@ func (s *State) key(k Key) Effects {
 			s.statusMsg = readOnlyMsg
 			return Effects{}
 		}
+		if len(s.entries) > 0 && s.dir != s.listedDir {
+			s.statusMsg = "Still loading"
+			return Effects{}
+		}
 		if len(s.entries) > 0 {
 			s.input = InputDelete
 			s.fixOffset()
@@ -422,6 +443,7 @@ func (s *State) navigate() Effects {
 	entry := s.entries[s.cursor]
 	if entry.IsDir {
 		s.dir = s.resolve(entry.Path)
+		s.returnTo = ""
 		return s.readDir()
 	}
 	return Effects{}
@@ -484,6 +506,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeFile:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			return s.finish(Selected)
@@ -496,6 +519,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeAny:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			return s.finish(Selected)
@@ -503,6 +527,7 @@ func (s *State) selectionKey(k Key) Effects {
 		case ModeMultiple:
 			if entry.IsDir {
 				s.dir = s.resolve(entry.Path)
+				s.returnTo = ""
 				return s.readDir()
 			}
 			if len(s.selected) > 0 {
@@ -631,36 +656,56 @@ func (s *State) deleteKey(k Key) Effects {
 	}
 	entry := s.entries[s.cursor]
 	s.pending = &pendingWrite{op: Remove, name: entry.Name, path: entry.Path}
-	return Effects{Write: &Write{Op: Remove, Path: entry.Path}}
+	return Effects{Write: &Write{Op: Remove, Path: entry.Path, Selected: s.selectedBelow(entry.Path)}}
 }
 
-func (s *State) writeDone(p *pendingWrite, err error) Effects {
-	if err != nil {
-		s.statusMsg = "Error: " + err.Error()
-		return Effects{}
+// selectedBelow returns the selected paths at or below path.
+func (s *State) selectedBelow(path string) []string {
+	var below []string
+	for sel := range s.selected {
+		dir := sel
+		for range maxPathDepth {
+			if dir == path {
+				below = append(below, sel)
+				break
+			}
+			parent := s.cfg.FS.Parent(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return below
+}
+
+func (s *State) writeDone(p *pendingWrite, done WriteDone) Effects {
+	if done.Err != nil {
+		s.statusMsg = "Error: " + done.Err.Error()
+		if p.op != Remove {
+			return Effects{}
+		}
+		for _, sel := range done.Gone {
+			delete(s.selected, sel)
+		}
+		s.returnTo = p.name
+		return s.readDir()
 	}
 	if p.op == Remove {
 		s.statusMsg = "Deleted: " + p.name
-		for sel := range s.selected {
-			dir := sel
-			for range maxPathDepth {
-				if dir == p.path {
-					delete(s.selected, sel)
-					break
-				}
-				parent := s.cfg.FS.Parent(dir)
-				if parent == dir {
-					break
-				}
-				dir = parent
-			}
+		for _, sel := range s.selectedBelow(p.path) {
+			delete(s.selected, sel)
 		}
-		if s.cursor < len(s.entries)-1 {
-			s.returnTo = s.entries[s.cursor+1].Name
-		} else if s.cursor > 0 {
-			s.cursor--
+		// Copies of the State share the entries, so build a new slice.
+		s.entries = slices.Concat(s.entries[:s.cursor], s.entries[s.cursor+1:])
+		if len(s.entries) > 0 {
+			s.cursor = min(s.cursor, len(s.entries)-1)
 			s.returnTo = s.entries[s.cursor].Name
 		}
+		s.offset = 0
+		s.fixOffset()
+		// Only drops the deleted entry's preview; the re-read asks for the next.
+		s.loadPreview()
 	} else {
 		s.returnTo = p.name
 	}
