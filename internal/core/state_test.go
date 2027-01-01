@@ -3,7 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -57,7 +59,11 @@ func (d *driver) apply(ev Event) Effects {
 	d.t.Helper()
 	fx := d.s.Apply(ev)
 	if fx.Write != nil {
-		fx = d.s.Apply(WriteDone{Err: d.write(*fx.Write)})
+		done := WriteDone{Err: d.write(*fx.Write)}
+		if done.Err != nil {
+			done.Gone = Gone(d.fsys, fx.Write.Selected)
+		}
+		fx = d.s.Apply(done)
 	}
 	return fx
 }
@@ -437,6 +443,62 @@ func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
 	}
 }
 
+func TestStateDeletePromptKeepsCursorVisibleAfterRead(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 30 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Height = 16
+	d := newDriver(t, cfg)
+	d.press(ActNewFile)
+	d.typeText("zz")
+	reread := d.apply(Key{Edit: EditEnter})
+	d.press(ActDelete)
+	d.run(reread)
+	if f := d.s.Frame(); f.InputText.String() != "f00" || d.cursorName() != "f00" {
+		t.Errorf("prompt for %q with %q highlighted, want both f00", f.InputText.String(), d.cursorName())
+	}
+}
+
+func TestStateDeletePromptOnSmallTerminal(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 20 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.DeleteWidth, cfg.DeleteHeight = 17, 6
+	d := newDriver(t, cfg)
+	for range 9 {
+		d.press(ActDown)
+	}
+	d.press(ActDelete)
+	for _, tc := range []struct{ height, rows int }{{12, 3}, {10, 3}, {9, 2}, {8, 1}, {1, 1}} {
+		d.send(Resize{Width: 120, Height: tc.height})
+		if got := len(d.names()); got != tc.rows || d.cursorName() != "f09" {
+			t.Errorf("height %d: %d rows with %q highlighted, want %d with f09", tc.height, got, d.cursorName(), tc.rows)
+		}
+	}
+
+	for _, size := range []Resize{{Width: 16, Height: 24}, {Width: 120, Height: 5}} {
+		d.send(size)
+		if fx := d.apply(Key{Text: "y"}); !fx.none() || m["f09"] == nil {
+			t.Errorf("%+v: deleted without room for the prompt and the row: %+v", size, fx)
+		}
+		if f := d.s.Frame(); f.Input != InputNone || f.Message.String() == "" {
+			t.Errorf("%+v: prompt %d, message %q", size, f.Input, f.Message.String())
+		}
+		d.press(ActDelete)
+	}
+	d.send(Resize{Width: 17, Height: 6})
+	d.send(Key{Text: "y"})
+	if m["f09"] != nil {
+		t.Error("not deleted at the smallest size that shows the prompt and the row")
+	}
+}
+
 func TestStateDeletedMessageStaysUntilNextKey(t *testing.T) {
 	cfg := newConfig(writableFS{testFS: newTestFS(sampleFS())}, ModeFile)
 	cfg.Interactive = true
@@ -510,6 +572,212 @@ func TestStateDeleteWithUnsettledParent(t *testing.T) {
 	d.press(ActSelect)
 	if got := d.s.SelectedPaths(); !slices.Equal(got, []string{"b"}) {
 		t.Errorf("SelectedPaths = %v, want [b]", got)
+	}
+}
+
+// partialFS fails every Remove after deleting the files in removed, and cannot
+// list the directories in unreadable from then on.
+type partialFS struct {
+	writableFS
+	removed    []string
+	unreadable map[string]bool
+	failed     *bool
+}
+
+func (p partialFS) Remove(string) error {
+	for _, name := range p.removed {
+		delete(p.MapFS, name)
+	}
+	*p.failed = true
+	return errors.New("denied")
+}
+
+func (p partialFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if *p.failed && p.unreadable[name] {
+		return nil, errors.New("cannot list")
+	}
+	return p.testFS.ReadDir(name)
+}
+
+func TestStatePartlyFailedDelete(t *testing.T) {
+	all := []string{"dir/a", "dir/keep", "dir/sub/x", "dir2/a"}
+	cases := []struct {
+		name       string
+		removed    []string
+		unreadable []string
+		want       []string
+	}{
+		{"nothing removed", nil, nil, all},
+		{"file removed", []string{"dir/a"}, nil, []string{"dir/keep", "dir/sub/x", "dir2/a"}},
+		{"directory removed", []string{"dir/sub/x"}, nil, []string{"dir/a", "dir/keep", "dir2/a"}},
+		{"everything removed", []string{"dir/a", "dir/keep", "dir/sub/x"}, nil, []string{"dir2/a"}},
+		{"file removed from an unreadable directory", []string{"dir/a"}, []string{"dir"}, all},
+		{"no directory readable", []string{"dir/a"}, []string{"dir", "dir/sub", "."}, all},
+		{"removed outside the failed entry", []string{"dir2/a"}, nil, all},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{}
+			for _, name := range all {
+				m[name] = &fstest.MapFile{}
+			}
+			p := partialFS{writableFS{testFS: newTestFS(m)}, tc.removed, make(map[string]bool), new(bool)}
+			for _, dir := range tc.unreadable {
+				p.unreadable[dir] = true
+			}
+			cfg := newConfig(p, ModeMultiple)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			for _, name := range all {
+				d.s.selected[name] = struct{}{}
+			}
+			d.press(ActDelete)
+			fx := d.apply(Key{Text: "y"})
+			if fx.ReadDir == nil {
+				t.Fatalf("effects = %+v, want a re-read", fx)
+			}
+			d.s.status = Selected
+			if got := d.s.SelectedPaths(); !slices.Equal(got, tc.want) {
+				t.Errorf("SelectedPaths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStateFailedDeleteReReads(t *testing.T) {
+	m := fstest.MapFS{"a": {}, "b": {}, "c": {}}
+	p := partialFS{writableFS{testFS: newTestFS(m)}, []string{"a"}, nil, new(bool)}
+	cfg := newConfig(p, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActDown)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if got := d.names(); !slices.Equal(got, []string{"b", "c"}) {
+		t.Errorf("names = %v, want the list read again without a", got)
+	}
+	if got := d.cursorName(); got != "b" {
+		t.Errorf("cursor on %q, want b", got)
+	}
+	if msg := d.s.Frame().Message.String(); msg != "Error: denied" {
+		t.Errorf("message after the re-read = %q", msg)
+	}
+	d.press(ActDown)
+	if msg := d.s.Frame().Message.String(); msg != "" {
+		t.Errorf("the next key did not clear the message: %q", msg)
+	}
+}
+
+func TestStateDeletedEntryLeavesListBeforeReRead(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  []string
+		search string
+		downs  int
+		names  []string
+		cursor string
+	}{
+		{"first", []string{"a", "b", "c"}, "", 0, []string{"b", "c"}, "b"},
+		{"middle", []string{"a", "b", "c"}, "", 1, []string{"a", "c"}, "c"},
+		{"last", []string{"a", "b", "c"}, "", 2, []string{"a", "b"}, "b"},
+		{"only", []string{"a"}, "", 0, nil, ""},
+		{"narrowed by a search", []string{"a1", "b", "a2"}, "a", 0, []string{"a2"}, "a2"},
+		{"only match of a search", []string{"a", "b"}, "b", 0, nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fstest.MapFS{}
+			for _, f := range tc.files {
+				m[f] = &fstest.MapFile{}
+			}
+			cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			if tc.search != "" {
+				d.press(ActSearch)
+				d.typeText(tc.search)
+				d.edit(EditEnter)
+			}
+			for range tc.downs {
+				d.press(ActDown)
+			}
+			d.press(ActDelete)
+			before := *d
+			beforeNames := before.names()
+
+			fx := d.apply(Key{Text: "y"})
+			if fx.ReadDir == nil {
+				t.Fatalf("effects = %+v, want a re-read", fx)
+			}
+			if got := d.names(); !slices.Equal(got, tc.names) {
+				t.Errorf("names before the re-read = %v, want %v", got, tc.names)
+			}
+			if got := d.cursorName(); got != tc.cursor {
+				t.Errorf("cursor before the re-read on %q, want %q", got, tc.cursor)
+			}
+			if got := before.names(); !slices.Equal(got, beforeNames) {
+				t.Errorf("the delete changed an earlier copy of the state: %v, want %v", got, beforeNames)
+			}
+
+			quick := *d
+			quick.press(ActSelect)
+			if got := quick.s.SelectedPath(); got != tc.cursor {
+				t.Errorf("enter before the re-read selected %q, want %q", got, tc.cursor)
+			}
+
+			d.run(fx)
+			if got := d.cursorName(); tc.cursor != "" && got != tc.cursor {
+				t.Errorf("cursor after the re-read on %q, want %q", got, tc.cursor)
+			}
+		})
+	}
+}
+
+func TestStateDeletesBeforeReReadKeepCursorVisible(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 10 {
+		m[fmt.Sprintf("f%d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.MaxRows = 3
+	d := newDriver(t, cfg)
+	d.press(ActEnd)
+	for _, want := range []string{"f8", "f7", "f6", "f5"} {
+		d.press(ActDelete)
+		fx := d.apply(Key{Text: "y"})
+		if got := d.cursorName(); got != want {
+			t.Errorf("highlighted row = %q, want %q", got, want)
+		}
+		if got := d.names(); len(got) != 3 {
+			t.Errorf("rows = %v, want 3", got)
+		}
+		if fx.ReadDir == nil {
+			t.Errorf("effects = %+v, want a re-read", fx)
+		}
+	}
+}
+
+func TestStateDeleteDropsPreview(t *testing.T) {
+	m := fstest.MapFS{"a": {Data: []byte("text of a")}, "b": {Data: []byte("text of b")}}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive = true
+	cfg.Preview = true
+	d := newDriver(t, cfg)
+	late := PreviewLoaded{Path: "a", Seq: d.s.preview.seq, Text: Sanitize("text of a")}
+
+	for _, want := range []string{"text of b", ""} {
+		d.press(ActDelete)
+		fx := d.apply(Key{Text: "y"})
+		d.send(late)
+		if got := d.s.Frame().Preview.Text.String(); strings.Contains(got, "text of") {
+			t.Errorf("preview before the re-read = %q", got)
+		}
+		d.run(fx)
+		if got := d.s.Frame().Preview.Text.String(); !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("preview after the re-read = %q, want %q", got, want)
+		}
+		late = PreviewLoaded{Path: "b", Seq: d.s.preview.seq, Text: Sanitize("text of b")}
 	}
 }
 
@@ -608,6 +876,196 @@ func TestStateDirReadDuringDeletePrompt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStateNoDeleteWhileDirectoryLoads(t *testing.T) {
+	w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "keep.txt": {}})}
+	cfg := newConfig(w, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+
+	tryDelete := func() {
+		t.Helper()
+		d.press(ActDelete)
+		if f := d.s.Frame(); f.Input != InputNone || f.Message.String() == "" {
+			t.Errorf("in %q: prompt %d for %q, message %q", f.Breadcrumb.String(), f.Input, f.InputText.String(), f.Message.String())
+		}
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 2 {
+			t.Fatalf("deleted an entry of the directory the user left: %v", w.MapFS)
+		}
+	}
+	open := d.apply(Key{Actions: ActSelect})
+	tryDelete()
+	d.run(open)
+	back := d.apply(Key{Actions: ActBack})
+	tryDelete()
+	d.run(back)
+
+	d.press(ActEnd)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if _, ok := w.MapFS["keep.txt"]; ok {
+		t.Error("keep.txt was not deleted once its directory had loaded")
+	}
+}
+
+func TestStateDirReadDuringSearch(t *testing.T) {
+	setup := func(t *testing.T) (*driver, writableFS, Effects) {
+		w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "proj/other": {}, "keep.txt": {}, "zeta.txt": {}})}
+		cfg := newConfig(w, ModeFile)
+		cfg.Interactive = true
+		d := newDriver(t, cfg)
+		open := d.apply(Key{Actions: ActSelect})
+		d.press(ActSearch)
+		return d, w, open
+	}
+
+	t.Run("typing after the read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.run(open)
+		d.typeText("k")
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt"}) {
+			t.Errorf("names = %v, want [keep.txt]", got)
+		}
+		d.edit(EditEnter)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if _, ok := w.MapFS["keep.txt"]; !ok {
+			t.Error("deleted keep.txt of the directory the user left")
+		}
+		if _, ok := w.MapFS["proj/keep.txt"]; ok {
+			t.Error("proj/keep.txt was not deleted")
+		}
+	})
+	t.Run("typing before the read", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.typeText("oth")
+		d.run(open)
+		if got := d.names(); !slices.Equal(got, []string{"other"}) {
+			t.Errorf("names = %v, want the search applied to the new list", got)
+		}
+	})
+	t.Run("escape", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.run(open)
+		d.edit(EditEscape)
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt", "other"}) {
+			t.Errorf("names = %v, want the contents of proj", got)
+		}
+	})
+	t.Run("failed read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.typeText("z")
+		d.send(DirRead{Dir: "proj", Seq: open.ReadDir.Seq, Err: errors.New("boom")})
+		if f := d.s.Frame(); f.Searching || f.Error.String() != "Error: boom" {
+			t.Errorf("searching = %v with error %q, want the search closed", f.Searching, f.Error.String())
+		}
+		d.edit(EditEscape)
+		d.press(ActEnd)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 4 {
+			t.Errorf("a file was deleted with only the error on screen: %v", w.MapFS)
+		}
+	})
+}
+
+func TestStateDropsLateDirRead(t *testing.T) {
+	for _, err := range []error{nil, errors.New("boom")} {
+		t.Run(fmt.Sprintf("err %v", err), func(t *testing.T) {
+			m := sampleFS()
+			m["aaa/x"] = &fstest.MapFile{}
+			cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			d.press(ActDown)
+			slow := d.apply(Key{Actions: ActNavigate})
+			back := d.apply(Key{Actions: ActBack})
+			late := LoadDir(d.fsys, *slow.ReadDir)
+			late.Err = err
+
+			d.send(late)
+			d.send(LoadDir(d.fsys, *back.ReadDir))
+			if got := d.cursorName(); got != "sub/" {
+				t.Errorf("cursor on %q after going back, want sub/", got)
+			}
+
+			d.press(ActDelete)
+			before := d.s.Frame()
+			if fx := d.s.Apply(late); !fx.none() {
+				t.Errorf("the late read asked for %+v", fx)
+			}
+			if after := d.s.Frame(); !reflect.DeepEqual(after, before) || d.s.Err() != nil {
+				t.Errorf("the late read changed the frame:\n%+v\nwant\n%+v", after, before)
+			}
+		})
+	}
+}
+
+func TestStateFailedLatestDirReadStays(t *testing.T) {
+	d := newDriver(t, newConfig(newTestFS(sampleFS()), ModeFile))
+	first := d.apply(Key{Actions: ActHidden})
+	latest := d.apply(Key{Actions: ActNavigate})
+	failed := LoadDir(d.fsys, *latest.ReadDir)
+	failed.Err = errors.New("boom")
+	d.send(failed)
+	d.send(LoadDir(d.fsys, *first.ReadDir))
+	if got := d.s.Frame().Error.String(); got != "Error: boom" {
+		t.Errorf("error = %q, want the failure of the latest read", got)
+	}
+	d.press(ActBack)
+	if got := d.cursorName(); got != "sub/" || d.s.Err() != nil {
+		t.Errorf("after going back: cursor on %q, err %v", got, d.s.Err())
+	}
+}
+
+func TestStateHiddenToggledTwiceReadsSwapped(t *testing.T) {
+	d := newDriver(t, newConfig(newTestFS(sampleFS()), ModeFile))
+	want := d.names()
+	shown := d.apply(Key{Actions: ActHidden})
+	hidden := d.apply(Key{Actions: ActHidden})
+	d.send(LoadDir(d.fsys, *hidden.ReadDir))
+	d.send(LoadDir(d.fsys, *shown.ReadDir))
+	if got := d.names(); !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
+func TestStateTwoDeletesReadsSwapped(t *testing.T) {
+	cfg := newConfig(writableFS{testFS: newTestFS(fstest.MapFS{"a": {}, "b": {}, "c": {}, "d": {}})}, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActDelete)
+	first := LoadDir(d.fsys, *d.apply(Key{Text: "y"}).ReadDir)
+	d.press(ActEnd)
+	d.press(ActDelete)
+	second := LoadDir(d.fsys, *d.apply(Key{Text: "y"}).ReadDir)
+	d.send(second)
+	d.send(first)
+	if got := d.names(); !slices.Equal(got, []string{"b", "c"}) || d.cursorName() != "c" {
+		t.Errorf("names = %v with the cursor on %q, want [b c] on c", got, d.cursorName())
+	}
+}
+
+// TestStateOpenForgetsReturnTo opens a directory while the read that would
+// have used returnTo is pending; the name must not match in that directory.
+func TestStateOpenForgetsReturnTo(t *testing.T) {
+	for _, mode := range []Mode{ModeFile, ModeAny, ModeMultiple, ModeFolder} {
+		a := ActSelect
+		if mode == ModeFolder {
+			a = ActNavigate
+		}
+		m := fstest.MapFS{"top/dir/a": {}, "top/dir/top": {}}
+		cfg := newConfig(newTestFS(m), mode)
+		d := newDriver(t, cfg)
+		d.press(ActNavigate)
+		d.apply(Key{Actions: ActBack})
+		d.press(a)
+		if got := d.names(); !slices.Equal(got, []string{"a", "top"}) || d.cursorName() != "a" {
+			t.Errorf("mode %d: names = %v with the cursor on %q, want [a top] on a", mode, got, d.cursorName())
+		}
 	}
 }
 
