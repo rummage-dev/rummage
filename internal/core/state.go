@@ -267,6 +267,9 @@ func (s *State) dirRead(r DirRead) Effects {
 	}
 	if r.Err != nil {
 		s.err = r.Err
+		s.searching = false
+		s.searchTerm = ""
+		s.allEntries = nil
 		s.entries = nil
 		s.cursor = 0
 		s.offset = 0
@@ -277,6 +280,10 @@ func (s *State) dirRead(r DirRead) Effects {
 	s.cursor = 0
 	s.offset = 0
 	s.err = nil
+	if s.searching {
+		s.allEntries = r.Entries
+		s.filterEntries()
+	}
 
 	if s.returnTo != "" {
 		for i, e := range s.entries {
