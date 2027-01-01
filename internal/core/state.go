@@ -212,9 +212,7 @@ func (s *State) Apply(ev Event) Effects {
 	case Resize:
 		s.width = ev.Width
 		s.height = ev.Height
-		if s.input == InputDelete {
-			s.fixOffset()
-		}
+		s.fixOffset()
 		return s.resizePreview()
 
 	case DirRead:
@@ -431,13 +429,16 @@ func (s *State) key(k Key) Effects {
 		}
 		if len(s.entries) > 0 {
 			s.input = InputDelete
-			s.fixOffset()
 		}
 
 	default:
 		return s.selectionKey(k)
 	}
 
+	// Opening a prompt can take a row away from the list.
+	if s.searching || s.input != InputNone {
+		s.fixOffset()
+	}
 	return Effects{}
 }
 
