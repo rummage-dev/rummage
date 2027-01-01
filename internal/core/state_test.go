@@ -611,6 +611,67 @@ func TestStateDirReadDuringDeletePrompt(t *testing.T) {
 	}
 }
 
+func TestStateDirReadDuringSearch(t *testing.T) {
+	setup := func(t *testing.T) (*driver, writableFS, Effects) {
+		w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "proj/other": {}, "keep.txt": {}, "zeta.txt": {}})}
+		cfg := newConfig(w, ModeFile)
+		cfg.Interactive = true
+		d := newDriver(t, cfg)
+		open := d.apply(Key{Actions: ActSelect})
+		d.press(ActSearch)
+		return d, w, open
+	}
+
+	t.Run("typing after the read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.run(open)
+		d.typeText("k")
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt"}) {
+			t.Errorf("names = %v, want [keep.txt]", got)
+		}
+		d.edit(EditEnter)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if _, ok := w.MapFS["keep.txt"]; !ok {
+			t.Error("deleted keep.txt of the directory the user left")
+		}
+		if _, ok := w.MapFS["proj/keep.txt"]; ok {
+			t.Error("proj/keep.txt was not deleted")
+		}
+	})
+	t.Run("typing before the read", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.typeText("oth")
+		d.run(open)
+		if got := d.names(); !slices.Equal(got, []string{"other"}) {
+			t.Errorf("names = %v, want the search applied to the new list", got)
+		}
+	})
+	t.Run("escape", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.run(open)
+		d.edit(EditEscape)
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt", "other"}) {
+			t.Errorf("names = %v, want the contents of proj", got)
+		}
+	})
+	t.Run("failed read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.typeText("z")
+		d.send(DirRead{Dir: "proj", Seq: open.ReadDir.Seq, Err: errors.New("boom")})
+		if f := d.s.Frame(); f.Searching || f.Error.String() != "Error: boom" {
+			t.Errorf("searching = %v with error %q, want the search closed", f.Searching, f.Error.String())
+		}
+		d.edit(EditEscape)
+		d.press(ActEnd)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 4 {
+			t.Errorf("a file was deleted with only the error on screen: %v", w.MapFS)
+		}
+	})
+}
+
 func TestStateDropsLateDirRead(t *testing.T) {
 	for _, err := range []error{nil, errors.New("boom")} {
 		t.Run(fmt.Sprintf("err %v", err), func(t *testing.T) {
