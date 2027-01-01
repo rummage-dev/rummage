@@ -69,13 +69,16 @@ type HelpKeys struct {
 type State struct {
 	cfg Config
 
-	dir      string
-	entries  []Entry
-	cursor   int
-	offset   int
-	selected map[string]struct{}
-	err      error
-	status   Status
+	dir string
+	// listedDir is the directory entries belong to. It differs from dir while
+	// a newly opened directory is being read.
+	listedDir string
+	entries   []Entry
+	cursor    int
+	offset    int
+	selected  map[string]struct{}
+	err       error
+	status    Status
 	// readSeq numbers the latest directory read; other results are dropped.
 	readSeq uint64
 
@@ -277,6 +280,7 @@ func (s *State) dirRead(r DirRead) Effects {
 	}
 	s.entries = r.Entries
 	s.dir = r.Dir
+	s.listedDir = r.Dir
 	s.cursor = 0
 	s.offset = 0
 	s.err = nil
@@ -402,6 +406,10 @@ func (s *State) key(k Key) Effects {
 	case a&ActDelete != 0 && s.cfg.Interactive:
 		if !s.writable() {
 			s.statusMsg = readOnlyMsg
+			return Effects{}
+		}
+		if len(s.entries) > 0 && s.dir != s.listedDir {
+			s.statusMsg = "Still loading"
 			return Effects{}
 		}
 		if len(s.entries) > 0 {
