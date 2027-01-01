@@ -3,10 +3,12 @@ package finder_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	tea "charm.land/bubbletea/v2"
 	finder "github.com/rummage-dev/rummage"
@@ -173,6 +175,87 @@ func TestInteractiveDeleteCancelled(t *testing.T) {
 	// File should still exist.
 	if _, err := os.Stat(filepath.Join(dir, "safe.txt")); err != nil {
 		t.Error("file should NOT have been deleted after cancelling")
+	}
+}
+
+// removeFS is a writable absFS that only records what it is asked to remove.
+type removeFS struct {
+	absFS
+	removed *[]string
+}
+
+func (removeFS) CreateFile(_, _ string) error { return nil }
+func (removeFS) CreateDir(_, _ string) error  { return nil }
+func (r removeFS) Remove(p string) error {
+	*r.removed = append(*r.removed, p)
+	return nil
+}
+
+// TestInteractiveDeleteNeedsVisiblePrompt sweeps terminal sizes: whenever y
+// deletes, the whole prompt and the highlighted row must have been in the view,
+// whether the prompt was opened at that size or the terminal shrank meanwhile.
+func TestInteractiveDeleteNeedsVisiblePrompt(t *testing.T) {
+	long := strings.Repeat("long_name_", 15)
+	files := fstest.MapFS{"a": {}, "b": {}, "c": {}, "d": {}, "日本語日本語日本語日本語.txt": {}}
+	files[long] = &fstest.MapFile{Data: []byte(strings.Repeat(strings.Repeat("x", 200)+"\n", 50))}
+	prompt := regexp.MustCompile(`(?m)^  Delete (\S+)\? \(y/n\) *$`)
+
+	check := func(t *testing.T, opts finder.Options, down, w, h int, resize bool) {
+		t.Helper()
+		var removed []string
+		opts.FS = removeFS{absFS{files}, &removed}
+		size := tea.WindowSizeMsg{Width: w, Height: h}
+		m := finder.NewModel(opts)
+		if resize {
+			m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		} else {
+			m = send(t, m, size)
+		}
+		m = send(t, m, m.Init()())
+		for range down {
+			m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+		}
+		m = send(t, m, runes("d"))
+		if resize {
+			m = send(t, m, size)
+		}
+		view := plainView(m)
+		m.Update(runes("y"))
+
+		room := 6 // title, path, one row and the prompt
+		if opts.Mode == finder.ModeFolder || opts.Mode == finder.ModeAny {
+			room++
+		}
+		shown := prompt.MatchString(view) && strings.Contains(view, "\n> ")
+		if deleted := len(removed) == 1; deleted != (w >= 17 && h >= room) || deleted && !shown {
+			t.Fatalf("%v %dx%d preview %v rows %d down %d resize %v: deleted %v, prompt shown %v:\n%s",
+				opts.Mode, w, h, opts.Preview, opts.Height, down, resize, deleted, shown, view)
+		}
+		if lines := strings.Split(view, "\n"); len(lines) > h {
+			t.Fatalf("%dx%d: %d rows", w, h, len(lines))
+		}
+	}
+
+	for _, mode := range []finder.Mode{finder.ModeFile, finder.ModeFolder, finder.ModeAny, finder.ModeMultiple} {
+		for _, w := range []int{16, 17, 30, 80} {
+			for _, h := range []int{1, 5, 6, 7, 9, 10, 24} {
+				for _, preview := range []bool{false, true} {
+					if preview && w < 80 {
+						continue
+					}
+					opts := finder.DefaultOptions()
+					opts.Mode = mode
+					opts.Interactive = true
+					opts.Preview = preview
+					for _, down := range []int{0, 5} {
+						check(t, opts, down, w, h, false)
+						check(t, opts, down, w, h, true)
+					}
+					opts.Height = 2
+					check(t, opts, 4, w, h, true)
+				}
+			}
+		}
 	}
 }
 
