@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-31
+
+### Fixed
+
+- **A delete could remove a file from the wrong directory.** Searching while a
+  directory was still loading brought back the previous directory's list under
+  the new path, and deleting an entry then acted on the previous directory. The
+  same could happen without a search when deleting before a newly opened
+  directory had loaded. A search now applies to the directory that was opened,
+  and nothing can be deleted until the list matches the path shown.
+- **`y` could delete while the delete prompt was off the screen**, for example
+  with the preview open on a file with long lines, or with a very long file
+  name. The prompt now always stays visible and shortens long names. When the
+  terminal is too small to show both the prompt and the highlighted entry, `y`
+  deletes nothing.
+- A slow directory read no longer switches the picker back to a directory the
+  user has already left, or replaces the list with its error.
+- A deleted entry leaves the list at once, so pressing enter right after a
+  delete no longer returns it. Keys typed before the list is read again now act
+  on the next entry.
+- After a delete that fails partway, files that are already gone are removed
+  from the selection, and the list is read again.
+- The preview no longer grows taller than the list when search or a prompt
+  opens, or when a file has long lines, which pushed the footer off the screen.
+  The `… +N more` count of a directory preview stays correct as the pane changes
+  size.
+
+### Changed
+
+- A custom `PreviewFunc` is called again when closing search or a prompt makes
+  the pane taller than the preview was built for. The previous output stays
+  until the new one is ready.
+
 ## [0.6.1] - 2026-12-31
 
 ### Fixed
@@ -306,7 +339,8 @@ No breaking changes. Requires Go 1.25+.
   create/delete; hidden-file toggle; symlink expansion; WSL path helpers; and
   fully customizable keybindings and styles.
 
-[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/rummage-dev/rummage/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/rummage-dev/rummage/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/rummage-dev/rummage/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/rummage-dev/rummage/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rummage-dev/rummage/compare/v0.4.0...v0.5.0
