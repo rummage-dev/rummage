@@ -68,9 +68,6 @@ type Preview struct {
 	// placeholder. Raw replaces it when it holds a custom PreviewFunc's output.
 	Text SafeText
 	Raw  RawANSI
-	// ClipWidth and ClipHeight are the size the content was last fitted to,
-	// which can lag the layout until the next load or resize.
-	ClipWidth, ClipHeight int
 }
 
 // InputKind is the interactive prompt being shown.
@@ -186,17 +183,15 @@ func (s *State) Frame() Frame {
 	}
 
 	if prevW > 0 && prevH > 0 {
-		text, raw := s.preview.text, s.preview.raw
+		text, raw := fitListing(s.preview.text, s.preview.children, prevH), s.preview.raw
 		if s.preview.loading {
 			text, raw = Sanitize(previewPlaceholder), ""
 		}
 		f.Preview = &Preview{
-			Width:      prevW,
-			Height:     prevH,
-			Text:       text,
-			Raw:        raw,
-			ClipWidth:  s.preview.clipW,
-			ClipHeight: s.preview.clipH,
+			Width:  prevW,
+			Height: prevH,
+			Text:   text,
+			Raw:    raw,
 		}
 	}
 

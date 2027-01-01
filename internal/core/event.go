@@ -71,12 +71,14 @@ type DirRead struct {
 
 // PreviewLoaded is the result of a LoadPreview effect, for the entry at Path
 // and the load numbered Seq. Text holds the built-in preview; Raw holds a
-// custom PreviewFunc's output instead.
+// custom PreviewFunc's output instead. Children is the number of entries in a
+// directory whose listing Text shows.
 type PreviewLoaded struct {
-	Path string
-	Seq  uint64
-	Text SafeText
-	Raw  RawANSI
+	Path     string
+	Seq      uint64
+	Text     SafeText
+	Raw      RawANSI
+	Children int
 }
 
 // WriteDone is the result of a Write effect. It must be applied right after

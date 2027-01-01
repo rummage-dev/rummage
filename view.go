@@ -177,8 +177,9 @@ func (m Model) renderSplit(listLines []string, listW int, p *core.Preview) strin
 	if p.Raw != "" {
 		text = string(p.Raw)
 	}
-	content := m.styles.Preview.Render(strings.Join(clipLines(text, p.ClipWidth, p.ClipHeight), "\n"))
-	right := m.styles.PreviewBorder.Width(p.Width).Height(p.Height).Render(content)
+	content := m.styles.Preview.Render(strings.Join(clipLines(text, p.Width, p.Height), "\n"))
+	// A style's width includes its border and padding, but p.Width does not.
+	right := m.styles.PreviewBorder.Width(p.Width + m.styles.PreviewBorder.GetHorizontalFrameSize()).Height(p.Height).Render(content)
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 }
 

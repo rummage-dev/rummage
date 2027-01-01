@@ -82,7 +82,8 @@ func (d *driver) run(fx Effects) {
 		d.send(LoadDir(d.fsys, *fx.ReadDir))
 	case fx.Preview != nil:
 		p := fx.Preview
-		d.send(PreviewLoaded{Path: p.Entry.Path, Seq: p.Seq, Text: BuildPreview(d.fsys, p.Entry, p.Height, p.ShowHidden)})
+		text, children := BuildPreview(d.fsys, p.Entry, p.Height, p.ShowHidden)
+		d.send(PreviewLoaded{Path: p.Entry.Path, Seq: p.Seq, Text: text, Children: children})
 	}
 }
 

@@ -228,6 +228,96 @@ func TestViewNeverWrapsOrOverflows(t *testing.T) {
 	}
 }
 
+// TestPreviewKeepsListHeight checks that the preview is never taller than the
+// list beside it, and that a cut-off directory listing counts the rest, while
+// prompts open and close and after the terminal shrinks.
+func TestPreviewKeepsListHeight(t *testing.T) {
+	dir := t.TempDir()
+	createDir(t, dir, "sub")
+	for i := range 40 {
+		createFile(t, filepath.Join(dir, "sub"), fmt.Sprintf("child_%02d", i), "")
+		createFile(t, dir, fmt.Sprintf("file_%02d.txt", i), strings.Repeat(strings.Repeat("x", 200)+"\n", 60))
+	}
+
+	check := func(when string, m finder.Model, rows int, listing bool) {
+		t.Helper()
+		var pane []string
+		for ln := range strings.Lines(plainView(m)) {
+			list, preview, ok := strings.Cut(ln, "│")
+			if !ok {
+				continue
+			}
+			if strings.TrimSpace(list) == "" {
+				t.Errorf("%s: preview row without a list row:\n%s", when, plainView(m))
+				return
+			}
+			pane = append(pane, strings.TrimSpace(preview))
+		}
+		if len(pane) != rows {
+			t.Errorf("%s: %d preview rows, want %d:\n%s", when, len(pane), rows, plainView(m))
+			return
+		}
+		if want := fmt.Sprintf("… +%d more", 40-(rows-4)); listing && pane[rows-1] != want {
+			t.Errorf("%s: last preview row %q, want %q", when, pane[rows-1], want)
+		}
+	}
+
+	custom := func(finder.FileEntry, int, int) string {
+		return strings.Repeat(strings.Repeat("y", 200)+"\n", 60)
+	}
+	for _, tc := range []struct {
+		name string
+		down int
+		fn   finder.PreviewFunc
+	}{{"directory", 0, nil}, {"file", 1, nil}, {"custom", 0, custom}} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := previewOpts(dir)
+			opts.Interactive = true
+			opts.PreviewFunc = tc.fn
+			m := loadPreview(t, opts, 120, 24)
+			for range tc.down {
+				m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+			}
+			listing := tc.name == "directory"
+			check("loaded", m, 15, listing)
+			for _, k := range []string{"/", "n", "N", "d"} {
+				var cmd tea.Cmd
+				if m, cmd = m.Update(runes(k)); cmd != nil {
+					t.Errorf("%s returned a command", k)
+				}
+				check("at the "+k+" prompt", m, 14, listing)
+				m = send(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
+				check("after the "+k+" prompt", m, 15, listing)
+			}
+			for _, h := range []int{20, 14} {
+				var cmd tea.Cmd
+				if m, cmd = m.Update(tea.WindowSizeMsg{Width: 120, Height: h}); cmd != nil {
+					t.Errorf("shrinking to %d rows returned a command", h)
+				}
+				check(fmt.Sprintf("shrunk to %d rows", h), m, h-9, listing)
+			}
+		})
+	}
+}
+
+func TestPreviewCustomBorderFitsWidth(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "note.txt", strings.Repeat("x", 200))
+
+	for _, padding := range []int{0, 1, 2} {
+		opts := previewOpts(dir)
+		styles := finder.DefaultStyles()
+		styles.PreviewBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, padding)
+		opts.Styles = &styles
+		view := plainView(loadPreview(t, opts, 100, 20))
+		for _, want := range []string{"╮", "…" + strings.Repeat(" ", padding) + "│", "╯"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("padding %d: %q is cut off:\n%s", padding, want, view)
+			}
+		}
+	}
+}
+
 func TestPreviewHiddenOnNarrowTerminal(t *testing.T) {
 	dir := t.TempDir()
 	createFile(t, dir, "note.txt", "SECRET_PREVIEW_BODY")
