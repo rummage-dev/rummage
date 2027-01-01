@@ -1,10 +1,12 @@
 package finder_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -808,6 +810,39 @@ func TestHiddenNotForcedAllowsToggle(t *testing.T) {
 	view = plainView(m)
 	if !strings.Contains(view, ".hidden") {
 		t.Error(".hidden should be visible after toggling hidden on")
+	}
+}
+
+func TestViewKeepsCursorVisibleAfterResize(t *testing.T) {
+	for _, height := range []int{5, 6, 7} {
+		for _, preview := range []bool{false, true} {
+			t.Run(fmt.Sprintf("height=%d/preview=%t", height, preview), func(t *testing.T) {
+				// The title and path take four lines. Add one file beyond the last visible row.
+				files := fstest.MapFS{}
+				for i := range height - 3 {
+					files[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+				}
+				opts := finder.DefaultOptions()
+				finder.WithFS(files)(&opts)
+				opts.Mode, opts.Preview = finder.ModeFile, preview
+				m := finder.NewModel(opts)
+				m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 14})
+				m = send(t, m, m.Init()())
+				for range len(files) - 1 {
+					m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+				}
+				want := fmt.Sprintf("> f%02d ", len(files)-1)
+				if view := plainView(m); !strings.Contains(view, "\n"+want) {
+					t.Fatalf("missing %q before resize:\n%s", want, view)
+				}
+				m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: height})
+				view := plainView(m)
+				lines := strings.Split(view, "\n")
+				if len(lines) != height || !strings.HasPrefix(lines[height-1], want) {
+					t.Fatalf("want %q on the last of %d lines:\n%s", want, height, view)
+				}
+			})
+		}
 	}
 }
 

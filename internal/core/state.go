@@ -790,16 +790,13 @@ func (s *State) fixOffset() {
 }
 
 func (s *State) visibleRows() int {
-	// Account for the chrome around the file list so the view never exceeds the
-	// terminal height (which would make it scroll/jump on every repaint).
-	// Base chrome: title (2 lines) + path (2) + status counter (1), plus one
-	// blank bottom row so a full screen does not make the terminal scroll. Some
-	// elements are conditional and the help bar wraps with width, so its height
-	// is measured rather than assumed.
-	chrome := 7
+	header := 4 // title and path, two lines each
 	if s.cfg.Mode == ModeFolder || s.cfg.Mode == ModeAny {
-		chrome++ // "press s to select" hint
+		header++ // "press s to select" hint
 	}
+	// Reserve space for the status bar, spacing and a blank bottom row.
+	// The help bar wraps with width, so its height is measured below.
+	chrome := header + 3
 	if s.searching {
 		chrome++ // search prompt line
 	}
@@ -818,6 +815,10 @@ func (s *State) visibleRows() int {
 		// The prompt must stay on screen, so it takes the place of the blank
 		// row and the help bar, then of list rows.
 		h = max(1, min(h, rows+1))
+	} else if s.height > 0 {
+		// The footer can be clipped, but even the three-row minimum
+		// must fit below the header for the cursor to stay visible.
+		h = max(1, min(h, s.height-header))
 	}
 	return h
 }
