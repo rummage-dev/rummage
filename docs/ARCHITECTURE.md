@@ -102,6 +102,7 @@ The state lives in `core.State`:
 | `matchIdx` | Fuzzy-matched byte offsets per entry path, used to highlight matches while searching |
 | `input` / `inputText` | Interactive create/delete prompt state |
 | `returnTo` | Remembers child dir name when navigating back (cursor memory) |
+| `readSeq` | Number of the latest directory read; results of other reads are dropped |
 | `statusMsg` | One-line message such as "Deleted: x" or a create/delete error; cleared by the next browsing key |
 | `pending` | A create or delete waiting for its `WriteDone` |
 | `preview` | Preview cache: the entry it belongs to, the number of its latest load, its text (or raw custom output), the pane size it was built for, whether it is still loading, and the size it was last clipped to |
@@ -113,7 +114,7 @@ The adapter's `Model` keeps only what is about the terminal: the `KeyMap` and `S
 
 ### Async Directory and Preview Reading
 
-Directory reads are performed as Bubble Tea commands (async). This prevents the UI from blocking on slow filesystems (network drives, large directories). The core asks for one with a `ReadDir` effect; the adapter's command calls `core.LoadDir`, which reads the raw entries through the active `FileSystem` and turns them into sorted, filtered `core.Entry` values (`BuildEntries`: hidden files, glob filters and extensions), and delivers them to `Update` as a `core.DirRead`. The core swaps in the new list, restores the cursor via `returnTo`, and asks for the preview.
+Directory reads are performed as Bubble Tea commands (async). This prevents the UI from blocking on slow filesystems (network drives, large directories). The core asks for one with a `ReadDir` effect; the adapter's command calls `core.LoadDir`, which reads the raw entries through the active `FileSystem` and turns them into sorted, filtered `core.Entry` values (`BuildEntries`: hidden files, glob filters and extensions), and delivers them to `Update` as a `core.DirRead`. Each read the core asks for takes the next sequence number, and a `DirRead` whose number is not the latest is dropped, so a slow read of a directory the user has left changes nothing. `Init` reuses the latest number instead of taking a new one, because `Model.Init` runs on a copy whose changes are lost. For the latest read, the core swaps in the new list, restores the cursor via `returnTo`, and asks for the preview.
 
 The preview is loaded the same way: a `LoadPreview` effect becomes a command that returns a `core.PreviewLoaded` tagged with the path and load sequence number it was built for (see [Preview Pane](#preview-pane)).
 
