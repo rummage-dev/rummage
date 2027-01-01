@@ -171,6 +171,40 @@ func formatInt(n int64) string {
 	return string(buf[i:])
 }
 
+// Gone returns the paths that no longer exist, for the WriteDone of a failed
+// Remove. A path is gone when its nearest ancestor that can be listed lacks it,
+// or lacks the directory leading to it. Anything less certain is not reported,
+// since an error from a custom FileSystem need not say that a path is missing.
+func Gone(fsys FileSystem, paths []string) []string {
+	readable := make(map[string]bool)
+	listed := make(map[string]bool)
+	var gone []string
+	for _, p := range paths {
+		child := p
+		for range maxPathDepth {
+			dir := fsys.Parent(child)
+			if dir == child {
+				break
+			}
+			if _, seen := readable[dir]; !seen {
+				des, err := fsys.ReadDir(dir)
+				readable[dir] = err == nil
+				for _, de := range des {
+					listed[fsys.Join(dir, de.Name())] = true
+				}
+			}
+			if readable[dir] {
+				if !listed[child] {
+					gone = append(gone, p)
+				}
+				break
+			}
+			child = dir
+		}
+	}
+	return gone
+}
+
 // LoadDir performs a ReadDir effect.
 func LoadDir(fsys FileSystem, r ReadDir) DirRead {
 	raw, err := fsys.ReadDir(r.Dir)

@@ -234,7 +234,7 @@ func (s *State) Apply(ev Event) Effects {
 	case WriteDone:
 		p := s.pending
 		s.pending = nil
-		return s.refreshPreview(s.writeDone(p, ev.Err), p.prev)
+		return s.refreshPreview(s.writeDone(p, ev), p.prev)
 
 	case Paste:
 		prev := s.currentPath()
@@ -643,29 +643,45 @@ func (s *State) deleteKey(k Key) Effects {
 	}
 	entry := s.entries[s.cursor]
 	s.pending = &pendingWrite{op: Remove, name: entry.Name, path: entry.Path}
-	return Effects{Write: &Write{Op: Remove, Path: entry.Path}}
+	return Effects{Write: &Write{Op: Remove, Path: entry.Path, Selected: s.selectedBelow(entry.Path)}}
 }
 
-func (s *State) writeDone(p *pendingWrite, err error) Effects {
-	if err != nil {
-		s.statusMsg = "Error: " + err.Error()
-		return Effects{}
+// selectedBelow returns the selected paths at or below path.
+func (s *State) selectedBelow(path string) []string {
+	var below []string
+	for sel := range s.selected {
+		dir := sel
+		for range maxPathDepth {
+			if dir == path {
+				below = append(below, sel)
+				break
+			}
+			parent := s.cfg.FS.Parent(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return below
+}
+
+func (s *State) writeDone(p *pendingWrite, done WriteDone) Effects {
+	if done.Err != nil {
+		s.statusMsg = "Error: " + done.Err.Error()
+		if p.op != Remove {
+			return Effects{}
+		}
+		for _, sel := range done.Gone {
+			delete(s.selected, sel)
+		}
+		s.returnTo = p.name
+		return s.readDir()
 	}
 	if p.op == Remove {
 		s.statusMsg = "Deleted: " + p.name
-		for sel := range s.selected {
-			dir := sel
-			for range maxPathDepth {
-				if dir == p.path {
-					delete(s.selected, sel)
-					break
-				}
-				parent := s.cfg.FS.Parent(dir)
-				if parent == dir {
-					break
-				}
-				dir = parent
-			}
+		for _, sel := range s.selectedBelow(p.path) {
+			delete(s.selected, sel)
 		}
 		// Copies of the State share the entries, so build a new slice.
 		s.entries = slices.Concat(s.entries[:s.cursor], s.entries[s.cursor+1:])
