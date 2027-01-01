@@ -611,6 +611,38 @@ func TestStateDirReadDuringDeletePrompt(t *testing.T) {
 	}
 }
 
+func TestStateNoDeleteWhileDirectoryLoads(t *testing.T) {
+	w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "keep.txt": {}})}
+	cfg := newConfig(w, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+
+	tryDelete := func() {
+		t.Helper()
+		d.press(ActDelete)
+		if f := d.s.Frame(); f.Input != InputNone || f.Message.String() == "" {
+			t.Errorf("in %q: prompt %d for %q, message %q", f.Breadcrumb.String(), f.Input, f.InputText.String(), f.Message.String())
+		}
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 2 {
+			t.Fatalf("deleted an entry of the directory the user left: %v", w.MapFS)
+		}
+	}
+	open := d.apply(Key{Actions: ActSelect})
+	tryDelete()
+	d.run(open)
+	back := d.apply(Key{Actions: ActBack})
+	tryDelete()
+	d.run(back)
+
+	d.press(ActEnd)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if _, ok := w.MapFS["keep.txt"]; ok {
+		t.Error("keep.txt was not deleted once its directory had loaded")
+	}
+}
+
 func TestStateDirReadDuringSearch(t *testing.T) {
 	setup := func(t *testing.T) (*driver, writableFS, Effects) {
 		w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "proj/other": {}, "keep.txt": {}, "zeta.txt": {}})}

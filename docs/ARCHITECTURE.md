@@ -94,6 +94,7 @@ The state lives in `core.State`:
 |---|---|
 | `cfg` | The fixed `core.Config`: backend, mode, filters, options, help text and how to measure it, symlink resolver |
 | `dir` | The directory being browsed (in the backend's path space) |
+| `listedDir` | Directory the entries belong to; differs from `dir` while a newly opened directory loads, when deleting is refused |
 | `entries` / `allEntries` | Current (possibly filtered) file list / unfiltered backup during search |
 | `cursor` / `offset` | Current selection position and scroll viewport |
 | `selected` | Map of toggled paths (multi-select, persists across directories) |
