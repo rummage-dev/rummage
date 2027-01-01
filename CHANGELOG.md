@@ -19,9 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and nothing can be deleted until the list matches the path shown.
 - **`y` could delete while the delete prompt was off the screen**, for example
   with the preview open on a file with long lines, or with a very long file
-  name. The prompt now always stays visible and shortens long names. When the
-  terminal is too small to show both the prompt and the highlighted entry, `y`
-  deletes nothing.
+  name. The prompt now stays visible and shortens long names. When the terminal
+  is too small to show both the prompt and the highlighted entry, `y` deletes
+  nothing. Custom `Cursor` styles that add rows or limit the width can still cut
+  the prompt off.
 - A slow directory read no longer switches the picker back to a directory the
   user has already left, or replaces the list with its error.
 - A deleted entry leaves the list at once, so pressing enter right after a
