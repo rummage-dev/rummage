@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -720,6 +721,196 @@ func TestStateDirReadDuringDeletePrompt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStateNoDeleteWhileDirectoryLoads(t *testing.T) {
+	w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "keep.txt": {}})}
+	cfg := newConfig(w, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+
+	tryDelete := func() {
+		t.Helper()
+		d.press(ActDelete)
+		if f := d.s.Frame(); f.Input != InputNone || f.Message.String() == "" {
+			t.Errorf("in %q: prompt %d for %q, message %q", f.Breadcrumb.String(), f.Input, f.InputText.String(), f.Message.String())
+		}
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 2 {
+			t.Fatalf("deleted an entry of the directory the user left: %v", w.MapFS)
+		}
+	}
+	open := d.apply(Key{Actions: ActSelect})
+	tryDelete()
+	d.run(open)
+	back := d.apply(Key{Actions: ActBack})
+	tryDelete()
+	d.run(back)
+
+	d.press(ActEnd)
+	d.press(ActDelete)
+	d.send(Key{Text: "y"})
+	if _, ok := w.MapFS["keep.txt"]; ok {
+		t.Error("keep.txt was not deleted once its directory had loaded")
+	}
+}
+
+func TestStateDirReadDuringSearch(t *testing.T) {
+	setup := func(t *testing.T) (*driver, writableFS, Effects) {
+		w := writableFS{testFS: newTestFS(fstest.MapFS{"proj/keep.txt": {}, "proj/other": {}, "keep.txt": {}, "zeta.txt": {}})}
+		cfg := newConfig(w, ModeFile)
+		cfg.Interactive = true
+		d := newDriver(t, cfg)
+		open := d.apply(Key{Actions: ActSelect})
+		d.press(ActSearch)
+		return d, w, open
+	}
+
+	t.Run("typing after the read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.run(open)
+		d.typeText("k")
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt"}) {
+			t.Errorf("names = %v, want [keep.txt]", got)
+		}
+		d.edit(EditEnter)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if _, ok := w.MapFS["keep.txt"]; !ok {
+			t.Error("deleted keep.txt of the directory the user left")
+		}
+		if _, ok := w.MapFS["proj/keep.txt"]; ok {
+			t.Error("proj/keep.txt was not deleted")
+		}
+	})
+	t.Run("typing before the read", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.typeText("oth")
+		d.run(open)
+		if got := d.names(); !slices.Equal(got, []string{"other"}) {
+			t.Errorf("names = %v, want the search applied to the new list", got)
+		}
+	})
+	t.Run("escape", func(t *testing.T) {
+		d, _, open := setup(t)
+		d.run(open)
+		d.edit(EditEscape)
+		if got := d.names(); !slices.Equal(got, []string{"keep.txt", "other"}) {
+			t.Errorf("names = %v, want the contents of proj", got)
+		}
+	})
+	t.Run("failed read", func(t *testing.T) {
+		d, w, open := setup(t)
+		d.typeText("z")
+		d.send(DirRead{Dir: "proj", Seq: open.ReadDir.Seq, Err: errors.New("boom")})
+		if f := d.s.Frame(); f.Searching || f.Error.String() != "Error: boom" {
+			t.Errorf("searching = %v with error %q, want the search closed", f.Searching, f.Error.String())
+		}
+		d.edit(EditEscape)
+		d.press(ActEnd)
+		d.press(ActDelete)
+		d.send(Key{Text: "y"})
+		if len(w.MapFS) != 4 {
+			t.Errorf("a file was deleted with only the error on screen: %v", w.MapFS)
+		}
+	})
+}
+
+func TestStateDropsLateDirRead(t *testing.T) {
+	for _, err := range []error{nil, errors.New("boom")} {
+		t.Run(fmt.Sprintf("err %v", err), func(t *testing.T) {
+			m := sampleFS()
+			m["aaa/x"] = &fstest.MapFile{}
+			cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+			cfg.Interactive = true
+			d := newDriver(t, cfg)
+			d.press(ActDown)
+			slow := d.apply(Key{Actions: ActNavigate})
+			back := d.apply(Key{Actions: ActBack})
+			late := LoadDir(d.fsys, *slow.ReadDir)
+			late.Err = err
+
+			d.send(late)
+			d.send(LoadDir(d.fsys, *back.ReadDir))
+			if got := d.cursorName(); got != "sub/" {
+				t.Errorf("cursor on %q after going back, want sub/", got)
+			}
+
+			d.press(ActDelete)
+			before := d.s.Frame()
+			if fx := d.s.Apply(late); !fx.none() {
+				t.Errorf("the late read asked for %+v", fx)
+			}
+			if after := d.s.Frame(); !reflect.DeepEqual(after, before) || d.s.Err() != nil {
+				t.Errorf("the late read changed the frame:\n%+v\nwant\n%+v", after, before)
+			}
+		})
+	}
+}
+
+func TestStateFailedLatestDirReadStays(t *testing.T) {
+	d := newDriver(t, newConfig(newTestFS(sampleFS()), ModeFile))
+	first := d.apply(Key{Actions: ActHidden})
+	latest := d.apply(Key{Actions: ActNavigate})
+	failed := LoadDir(d.fsys, *latest.ReadDir)
+	failed.Err = errors.New("boom")
+	d.send(failed)
+	d.send(LoadDir(d.fsys, *first.ReadDir))
+	if got := d.s.Frame().Error.String(); got != "Error: boom" {
+		t.Errorf("error = %q, want the failure of the latest read", got)
+	}
+	d.press(ActBack)
+	if got := d.cursorName(); got != "sub/" || d.s.Err() != nil {
+		t.Errorf("after going back: cursor on %q, err %v", got, d.s.Err())
+	}
+}
+
+func TestStateHiddenToggledTwiceReadsSwapped(t *testing.T) {
+	d := newDriver(t, newConfig(newTestFS(sampleFS()), ModeFile))
+	want := d.names()
+	shown := d.apply(Key{Actions: ActHidden})
+	hidden := d.apply(Key{Actions: ActHidden})
+	d.send(LoadDir(d.fsys, *hidden.ReadDir))
+	d.send(LoadDir(d.fsys, *shown.ReadDir))
+	if got := d.names(); !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
+func TestStateTwoDeletesReadsSwapped(t *testing.T) {
+	cfg := newConfig(writableFS{testFS: newTestFS(fstest.MapFS{"a": {}, "b": {}, "c": {}, "d": {}})}, ModeFile)
+	cfg.Interactive = true
+	d := newDriver(t, cfg)
+	d.press(ActDelete)
+	first := LoadDir(d.fsys, *d.apply(Key{Text: "y"}).ReadDir)
+	d.press(ActEnd)
+	d.press(ActDelete)
+	second := LoadDir(d.fsys, *d.apply(Key{Text: "y"}).ReadDir)
+	d.send(second)
+	d.send(first)
+	if got := d.names(); !slices.Equal(got, []string{"b", "c"}) || d.cursorName() != "c" {
+		t.Errorf("names = %v with the cursor on %q, want [b c] on c", got, d.cursorName())
+	}
+}
+
+// TestStateOpenForgetsReturnTo opens a directory while the read that would
+// have used returnTo is pending; the name must not match in that directory.
+func TestStateOpenForgetsReturnTo(t *testing.T) {
+	for _, mode := range []Mode{ModeFile, ModeAny, ModeMultiple, ModeFolder} {
+		a := ActSelect
+		if mode == ModeFolder {
+			a = ActNavigate
+		}
+		m := fstest.MapFS{"top/dir/a": {}, "top/dir/top": {}}
+		cfg := newConfig(newTestFS(m), mode)
+		d := newDriver(t, cfg)
+		d.press(ActNavigate)
+		d.apply(Key{Actions: ActBack})
+		d.press(a)
+		if got := d.names(); !slices.Equal(got, []string{"a", "top"}) || d.cursorName() != "a" {
+			t.Errorf("mode %d: names = %v with the cursor on %q, want [a top] on a", mode, got, d.cursorName())
+		}
 	}
 }
 
