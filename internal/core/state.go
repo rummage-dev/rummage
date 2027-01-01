@@ -346,7 +346,11 @@ func (s *State) key(k Key) Effects {
 		return s.searchKey(k)
 	}
 	if s.input != InputNone {
-		return s.inputKey(k)
+		fx := s.inputKey(k)
+		if s.input == InputNone && s.offset > 0 {
+			s.fixOffset()
+		}
+		return fx
 	}
 
 	s.statusMsg = ""
@@ -786,7 +790,8 @@ func (s *State) fixOffset() {
 	if s.cursor >= s.offset+visible {
 		s.offset = s.cursor - visible + 1
 	}
-	s.offset = max(0, min(s.offset, s.cursor))
+	// When the list grows, scroll back just enough to fill the last page.
+	s.offset = max(0, min(s.offset, s.cursor, len(s.entries)-visible))
 }
 
 func (s *State) visibleRows() int {

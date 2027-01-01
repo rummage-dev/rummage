@@ -832,14 +832,64 @@ func TestViewKeepsCursorVisibleAfterResize(t *testing.T) {
 					m = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 				}
 				want := fmt.Sprintf("> f%02d ", len(files)-1)
-				if view := plainView(m); !strings.Contains(view, "\n"+want) {
-					t.Fatalf("missing %q before resize:\n%s", want, view)
+				before := plainView(m)
+				if !strings.Contains(before, "\n"+want) {
+					t.Fatalf("missing %q before resize:\n%s", want, before)
 				}
 				m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: height})
 				view := plainView(m)
 				lines := strings.Split(view, "\n")
 				if len(lines) != height || !strings.HasPrefix(lines[height-1], want) {
 					t.Fatalf("want %q on the last of %d lines:\n%s", want, height, view)
+				}
+				m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 14})
+				if got := plainView(m); got != before {
+					t.Fatalf("view after restoring height:\n%s\nwant:\n%s", got, before)
+				}
+			})
+		}
+	}
+}
+
+func TestViewRestoresRowsAfterPrompt(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"f00", "f01", "f02"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		key      rune
+		prompt   string
+		closeKey rune
+	}{
+		{'/', "/_", tea.KeyEnter},
+		{'n', "New file:", tea.KeyEsc},
+		{'N', "New folder:", tea.KeyEsc},
+		{'d', "Delete f02?", tea.KeyEsc},
+	} {
+		for _, preview := range []bool{false, true} {
+			t.Run(fmt.Sprintf("key=%c/preview=%t", tc.key, preview), func(t *testing.T) {
+				opts := finder.DefaultOptions()
+				opts.StartDir, opts.Mode = dir, finder.ModeFile
+				opts.Interactive, opts.Preview = true, preview
+				m := finder.NewModel(opts)
+				// Three rows fit until the prompt takes one.
+				m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 9})
+				m = send(t, m, m.Init()())
+				m = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnd})
+				before := plainView(m)
+				if !strings.Contains(before, " f00 ") || !strings.Contains(before, "\n> f02 ") {
+					t.Fatalf("expected all rows before prompt:\n%s", before)
+				}
+				m = send(t, m, tea.KeyPressMsg{Code: tc.key, Text: string(tc.key)})
+				view := plainView(m)
+				if !strings.Contains(view, tc.prompt) || !strings.Contains(view, "\n> f02 ") || !strings.Contains(view, "3/3") {
+					t.Fatalf("expected prompt, cursor and count:\n%s", view)
+				}
+				m = send(t, m, tea.KeyPressMsg{Code: tc.closeKey})
+				if got := plainView(m); got != before {
+					t.Fatalf("view after closing prompt:\n%s\nwant:\n%s", got, before)
 				}
 			})
 		}
