@@ -212,9 +212,7 @@ func (s *State) Apply(ev Event) Effects {
 	case Resize:
 		s.width = ev.Width
 		s.height = ev.Height
-		if s.input == InputDelete {
-			s.fixOffset()
-		}
+		s.fixOffset()
 		return s.resizePreview()
 
 	case DirRead:
@@ -348,7 +346,11 @@ func (s *State) key(k Key) Effects {
 		return s.searchKey(k)
 	}
 	if s.input != InputNone {
-		return s.inputKey(k)
+		fx := s.inputKey(k)
+		if s.input == InputNone && s.offset > 0 {
+			s.fixOffset()
+		}
+		return fx
 	}
 
 	s.statusMsg = ""
@@ -431,13 +433,16 @@ func (s *State) key(k Key) Effects {
 		}
 		if len(s.entries) > 0 {
 			s.input = InputDelete
-			s.fixOffset()
 		}
 
 	default:
 		return s.selectionKey(k)
 	}
 
+	// Opening a prompt can take a row away from the list.
+	if s.searching || s.input != InputNone {
+		s.fixOffset()
+	}
 	return Effects{}
 }
 
@@ -785,20 +790,18 @@ func (s *State) fixOffset() {
 	if s.cursor >= s.offset+visible {
 		s.offset = s.cursor - visible + 1
 	}
-	s.offset = max(0, min(s.offset, s.cursor))
+	// When the list grows, scroll back just enough to fill the last page.
+	s.offset = max(0, min(s.offset, s.cursor, len(s.entries)-visible))
 }
 
 func (s *State) visibleRows() int {
-	// Account for the chrome around the file list so the view never exceeds the
-	// terminal height (which would make it scroll/jump on every repaint).
-	// Base chrome: title (2 lines) + path (2) + status counter (1), plus one
-	// blank bottom row so a full screen does not make the terminal scroll. Some
-	// elements are conditional and the help bar wraps with width, so its height
-	// is measured rather than assumed.
-	chrome := 7
+	header := 4 // title and path, two lines each
 	if s.cfg.Mode == ModeFolder || s.cfg.Mode == ModeAny {
-		chrome++ // "press s to select" hint
+		header++ // "press s to select" hint
 	}
+	// Reserve space for the status bar, spacing and a blank bottom row.
+	// The help bar wraps with width, so its height is measured below.
+	chrome := header + 3
 	if s.searching {
 		chrome++ // search prompt line
 	}
@@ -817,6 +820,10 @@ func (s *State) visibleRows() int {
 		// The prompt must stay on screen, so it takes the place of the blank
 		// row and the help bar, then of list rows.
 		h = max(1, min(h, rows+1))
+	} else if s.height > 0 {
+		// The footer can be clipped, but even the three-row minimum
+		// must fit below the header for the cursor to stay visible.
+		h = max(1, min(h, s.height-header))
 	}
 	return h
 }
