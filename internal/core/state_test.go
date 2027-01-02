@@ -422,6 +422,47 @@ func TestStateDeleteKeepsCursorPosition(t *testing.T) {
 	}
 }
 
+func TestStateKeepsCursorVisibleWhenListShrinks(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 20 {
+		m[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{}
+	}
+	cfg := newConfig(writableFS{testFS: newTestFS(m)}, ModeFile)
+	cfg.Interactive, cfg.Preview = true, true
+	cfg.Width, cfg.Height = 100, 14
+
+	for _, tc := range []struct {
+		name string
+		ev   Event
+	}{
+		{"search", Key{Actions: ActSearch}},
+		{"new file", Key{Actions: ActNewFile}},
+		{"new folder", Key{Actions: ActNewFolder}},
+		{"resize", Resize{Width: 100, Height: 12}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDriver(t, cfg)
+			rows := len(d.s.Frame().Rows)
+			for range rows - 1 {
+				d.press(ActDown)
+			}
+			want := d.cursorName()
+			if want == "" {
+				t.Fatal("no highlighted row before shrink")
+			}
+			if fx := d.apply(tc.ev); fx.Preview != nil {
+				t.Error("shrinking the list reloaded the preview")
+			}
+			if got := len(d.s.Frame().Rows); got >= rows {
+				t.Fatalf("list did not shrink: %d rows, was %d", got, rows)
+			}
+			if got := d.cursorName(); got != want {
+				t.Errorf("highlighted row = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestStateDeletePromptKeepsCursorVisible(t *testing.T) {
 	m := fstest.MapFS{}
 	for i := range 60 {
